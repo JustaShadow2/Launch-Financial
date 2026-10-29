@@ -50,6 +50,13 @@ export function toTwelveDataSymbol(symbol: string): string {
   return isCryptoSymbol(s) ? `${s}/USD` : s;
 }
 
+// Eulerpool expects a plain US ticker for equities/ETFs. For crypto we use the
+// bare ticker as the identifier.
+// VERIFY: confirm Eulerpool crypto identifier form
+export function toEulerpoolSymbol(symbol: string): string {
+  return normalizeSymbol(symbol);
+}
+
 // ── In-memory metadata cache (backed by SymbolMeta table) ────────────────────
 
 const metaCache = new Map<string, SymbolMetaInfo>();

@@ -8,6 +8,13 @@ export const config = {
   jwtExpiresIn: "7d" as const,
   finnhubApiKey: process.env.FINNHUB_API_KEY || "",
   twelveDataApiKey: process.env.TWELVE_DATA_API_KEY || "",
+  // Eulerpool (additional fundamentals/quotes provider). No key => fail safe to null.
+  eulerpoolApiKey: process.env.EULERPOOL_API_KEY || "",
+  eulerpoolBaseUrl: process.env.EULERPOOL_BASE_URL || "https://api.eulerpool.com/api/1",
+  // How long a provider stays in cooldown after a 429 before we retry it.
+  providerCooldownMs: parseInt(process.env.PROVIDER_COOLDOWN_MS || "60000", 10),
+  // How long fundamentals (profile/statements/dividends/analysts) are cached.
+  fundamentalsCacheMs: parseInt(process.env.FUNDAMENTALS_CACHE_MS || "3600000", 10),
   quoteRefreshMs: parseInt(process.env.QUOTE_REFRESH_MS || "15000", 10),
   // Crypto quotes refresh less often to respect Twelve Data's 8 req/min free tier.
   cryptoRefreshMs: parseInt(process.env.CRYPTO_REFRESH_MS || "30000", 10),
