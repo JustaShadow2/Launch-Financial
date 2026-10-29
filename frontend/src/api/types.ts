@@ -84,6 +84,103 @@ export interface SymbolInfo {
   volatility?: number;
 }
 
+// ── Eulerpool capability contracts (mirror backend fundamentals.ts) ──────────
+
+export interface CompanyProfile {
+  symbol: string;
+  name: string | null;
+  exchange: string | null;
+  currency: string | null;
+  country: string | null;
+  sector: string | null;
+  industry: string | null;
+  description: string | null;
+  website: string | null;
+  logo: string | null;
+  marketCap: number | null;
+  sharesOutstanding: number | null;
+  employees: number | null;
+  ipoDate: string | null;
+}
+
+export interface IncomeStatementSummary {
+  revenue: number | null;
+  grossProfit: number | null;
+  operatingIncome: number | null;
+  netIncome: number | null;
+  eps: number | null;
+}
+
+export interface BalanceSheetSummary {
+  totalAssets: number | null;
+  totalLiabilities: number | null;
+  totalEquity: number | null;
+  cash: number | null;
+  totalDebt: number | null;
+}
+
+export interface CashFlowSummary {
+  operatingCashFlow: number | null;
+  freeCashFlow: number | null;
+  capitalExpenditure: number | null;
+}
+
+export interface KeyMetrics {
+  peRatio: number | null;
+  pbRatio: number | null;
+  dividendYield: number | null;
+  profitMargin: number | null;
+  returnOnEquity: number | null;
+  debtToEquity: number | null;
+}
+
+export interface Fundamentals {
+  symbol: string;
+  currency: string | null;
+  fiscalDate: string | null;
+  income: IncomeStatementSummary;
+  balance: BalanceSheetSummary;
+  cashFlow: CashFlowSummary;
+  metrics: KeyMetrics;
+}
+
+export interface DividendPayment {
+  date: string;
+  amount: number;
+  currency: string | null;
+}
+
+export interface DividendHistory {
+  symbol: string;
+  dividends: DividendPayment[];
+}
+
+export interface AnalystEstimates {
+  eps: number | null;
+  revenue: number | null;
+  period: string | null;
+}
+
+export interface AnalystPriceTarget {
+  target: number | null;
+  high: number | null;
+  low: number | null;
+}
+
+export interface AnalystGrades {
+  buy: number | null;
+  hold: number | null;
+  sell: number | null;
+  consensus: string | null;
+}
+
+export interface AnalystData {
+  symbol: string;
+  estimates: AnalystEstimates;
+  priceTarget: AnalystPriceTarget;
+  grades: AnalystGrades;
+}
+
 // ── Learning ────────────────────────────────────────────────────────────────
 
 export type LessonStatus = "completed" | "current" | "locked";
