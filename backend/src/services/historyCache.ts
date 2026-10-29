@@ -1,11 +1,17 @@
 import { config } from "../lib/config";
-import { fetchDailySeries, isConfigured } from "./twelvedata";
+import { fetchDailySeries as fetchTdDailySeries, isConfigured as twelveDataReady } from "./twelvedata";
+import {
+  fetchDailySeries as fetchEulerpoolDailySeries,
+  isConfigured as eulerpoolReady,
+} from "./eulerpool";
+import { runChain } from "./providerChain";
 import { Candle } from "./marketData";
 
 /**
- * Caches real historical daily series from Twelve Data so repeated chart views
- * (and multiple range buttons) don't burn the daily API quota. Series are
- * fetched at the largest needed size and sliced down for smaller ranges.
+ * Caches real historical daily series so repeated chart views (and multiple
+ * range buttons) don't burn the daily API quota. Series come from Twelve Data
+ * first, then Eulerpool as a fallback, fetched at the largest needed size and
+ * sliced down for smaller ranges.
  */
 
 interface CachedSeries {
@@ -28,7 +34,8 @@ function fresh(entry: CachedSeries | undefined): entry is CachedSeries {
  * real history is unavailable (no key, error, rate limit).
  */
 export async function getRealHistory(symbol: string, days: number): Promise<Candle[] | null> {
-  if (!isConfigured()) return null;
+  // Need at least one history-capable provider configured.
+  if (!twelveDataReady() && !eulerpoolReady()) return null;
   const key = symbol.toUpperCase();
 
   const cached = cache.get(key);
@@ -37,7 +44,24 @@ export async function getRealHistory(symbol: string, days: number): Promise<Cand
   // De-dupe concurrent fetches for the same symbol.
   let pending = inflight.get(key);
   if (!pending) {
-    pending = fetchDailySeries(symbol, MAX_DAYS).then((series) => {
+    // Twelve Data -> Eulerpool via the provider chain. Each step returns null
+    // when its provider is unconfigured so the chain skips it.
+    pending = runChain<Candle[]>([
+      {
+        name: "twelvedata",
+        run: async () => {
+          if (!twelveDataReady()) return null;
+          return fetchTdDailySeries(symbol, MAX_DAYS);
+        },
+      },
+      {
+        name: "eulerpool",
+        run: async () => {
+          if (!eulerpoolReady()) return null;
+          return fetchEulerpoolDailySeries(symbol, MAX_DAYS);
+        },
+      },
+    ]).then((series) => {
       if (series && series.length) {
         cache.set(key, { candles: series, fetchedAt: Date.now() });
       }

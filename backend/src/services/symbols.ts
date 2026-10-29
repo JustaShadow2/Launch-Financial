@@ -149,30 +149,70 @@ export async function searchSymbols(query: string): Promise<SymbolMetaInfo[]> {
   const out: SymbolMetaInfo[] = [];
   const seen = new Set<string>();
 
-  // Finnhub symbol search (covers stocks + ETFs).
-  if (config.finnhubApiKey) {
-    const data = (await fetchJson(
-      `https://finnhub.io/api/v1/search?q=${encodeURIComponent(q)}&token=${encodeURIComponent(
-        config.finnhubApiKey
-      )}`
-    )) as FinnhubSearchResult | null;
+  // Provider chain: Finnhub search first, then Eulerpool search. Unlike quote
+  // chains (first non-null wins) we MERGE both providers' results so coverage
+  // is additive, de-duping by symbol and keeping the 25-result cap. Each step
+  // returns [] when its provider is unconfigured so it's skipped.
+  const { runChain } = await import("./providerChain");
+  const eulerpool = await import("./eulerpool");
 
-    if (data?.result?.length) {
-      for (const r of data.result) {
-        // Skip tickers with exchange suffixes/dots that aren't simple US symbols,
-        // to keep results tradeable against the quote endpoint.
-        const sym = normalizeSymbol(r.symbol);
-        if (!sym || seen.has(sym)) continue;
-        if (sym.includes(".") && !sym.endsWith(".B")) continue; // allow BRK.B style
-        if (/[^A-Z0-9.\-]/.test(sym)) continue;
-        seen.add(sym);
-        out.push({
-          symbol: sym,
-          name: r.description || sym,
-          type: classifyFinnhubType(r.type, sym),
-        });
-        if (out.length >= 25) break;
-      }
+  // Finnhub symbol search (covers stocks + ETFs). Preserves the existing
+  // classify/filter logic.
+  const finnhubResults = await runChain<SymbolMetaInfo[]>([
+    {
+      name: "finnhub",
+      run: async () => {
+        if (!config.finnhubApiKey) return null;
+        const data = (await fetchJson(
+          `https://finnhub.io/api/v1/search?q=${encodeURIComponent(q)}&token=${encodeURIComponent(
+            config.finnhubApiKey
+          )}`
+        )) as FinnhubSearchResult | null;
+        if (!data?.result?.length) return null;
+
+        const results: SymbolMetaInfo[] = [];
+        for (const r of data.result) {
+          // Skip tickers with exchange suffixes/dots that aren't simple US
+          // symbols, to keep results tradeable against the quote endpoint.
+          const sym = normalizeSymbol(r.symbol);
+          if (!sym) continue;
+          if (sym.includes(".") && !sym.endsWith(".B")) continue; // allow BRK.B style
+          if (/[^A-Z0-9.\-]/.test(sym)) continue;
+          results.push({
+            symbol: sym,
+            name: r.description || sym,
+            type: classifyFinnhubType(r.type, sym),
+          });
+        }
+        return results.length ? results : null;
+      },
+    },
+  ]);
+
+  for (const r of finnhubResults || []) {
+    if (seen.has(r.symbol)) continue;
+    seen.add(r.symbol);
+    out.push(r);
+    if (out.length >= 25) break;
+  }
+
+  // Eulerpool search (merge for additional coverage).
+  if (out.length < 25) {
+    const eulerpoolResults = await runChain<SymbolMetaInfo[]>([
+      {
+        name: "eulerpool",
+        run: async () => {
+          if (!eulerpool.isConfigured()) return null;
+          const results = await eulerpool.searchSymbols(q);
+          return results.length ? results : null;
+        },
+      },
+    ]);
+    for (const r of eulerpoolResults || []) {
+      if (seen.has(r.symbol)) continue;
+      seen.add(r.symbol);
+      out.push(r);
+      if (out.length >= 25) break;
     }
   }
 

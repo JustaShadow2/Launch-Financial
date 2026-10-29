@@ -9,6 +9,7 @@ import {
   UnknownSymbolError,
 } from "../services/marketData";
 import { normalizeSymbol, upsertSymbolMeta } from "../services/symbols";
+import { getProfile, getFundamentals, getDividends, getAnalysts } from "../services/fundamentals";
 import { POPULAR_BY_CATEGORY } from "../data/popularSymbols";
 import { prisma } from "../lib/prisma";
 
@@ -93,5 +94,47 @@ marketRouter.get(
     const range = String(req.query.range || "1M");
     const candles = await getHistory(symbol, rangeToDays(range));
     res.json({ symbol, range, candles });
+  })
+);
+
+// ── Eulerpool-only capability endpoints ──────────────────────────────────────
+//
+// These expose company fundamentals that Finnhub/Twelve Data free tiers don't
+// cover. They are backed by the Eulerpool-only capability service and return a
+// typed-or-null payload (200, never an error) when Eulerpool is unconfigured.
+
+// Company profile (name, sector, market cap, etc.).
+marketRouter.get(
+  "/profile/:symbol",
+  asyncHandler(async (req, res) => {
+    const sym = normalizeSymbol(req.params.symbol);
+    res.json({ profile: await getProfile(sym) });
+  })
+);
+
+// Fundamentals (income/balance/cash-flow summaries + key metrics).
+marketRouter.get(
+  "/fundamentals/:symbol",
+  asyncHandler(async (req, res) => {
+    const sym = normalizeSymbol(req.params.symbol);
+    res.json({ fundamentals: await getFundamentals(sym) });
+  })
+);
+
+// Dividend history.
+marketRouter.get(
+  "/dividends/:symbol",
+  asyncHandler(async (req, res) => {
+    const sym = normalizeSymbol(req.params.symbol);
+    res.json({ dividends: await getDividends(sym) });
+  })
+);
+
+// Analyst estimates, price target, and rating distribution.
+marketRouter.get(
+  "/analysts/:symbol",
+  asyncHandler(async (req, res) => {
+    const sym = normalizeSymbol(req.params.symbol);
+    res.json({ analysts: await getAnalysts(sym) });
   })
 );

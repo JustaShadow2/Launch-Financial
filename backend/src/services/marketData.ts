@@ -11,6 +11,12 @@ import {
 import { getRealPreviousClose, getRealPrice, hasRealData, warmSymbol } from "./quoteCache";
 import { fetchQuote as fetchFinnhubQuote, isConfigured as finnhubReady } from "./finnhub";
 import { fetchQuote as fetchTdQuote, isConfigured as twelveDataReady } from "./twelvedata";
+import {
+  fetchQuote as fetchEulerpoolQuote,
+  fetchCryptoQuote as fetchEulerpoolCryptoQuote,
+  isConfigured as eulerpoolReady,
+} from "./eulerpool";
+import { runChain } from "./providerChain";
 
 /**
  * Market-data engine (dynamic, search-only).
@@ -66,29 +72,62 @@ const onDemandCache = new Map<string, FetchedQuote>();
 const ON_DEMAND_TTL_MS = 15_000;
 
 /**
- * Fetch a live quote for a symbol from the appropriate provider.
- * Stocks/ETFs: Finnhub first, Twelve Data fallback. Crypto: Twelve Data.
+ * Fetch a live quote for a symbol from the appropriate provider chain.
+ * Crypto: Twelve Data -> Eulerpool. Stocks/ETFs: Finnhub -> Twelve Data ->
+ * Eulerpool. Each step returns null when its provider is unconfigured so the
+ * chain skips it (and skips providers currently in 429 cooldown).
  */
 async function fetchLiveQuote(symbol: string): Promise<{ price: number; previousClose: number } | null> {
   const s = normalizeSymbol(symbol);
 
   if (isCryptoSymbol(s)) {
-    if (!twelveDataReady()) return null;
-    const q = await fetchTdQuote(s);
-    return q ? { price: q.price, previousClose: q.previousClose } : null;
+    return runChain<{ price: number; previousClose: number }>([
+      {
+        name: "twelvedata",
+        run: async () => {
+          if (!twelveDataReady()) return null;
+          const q = await fetchTdQuote(s);
+          return q ? { price: q.price, previousClose: q.previousClose } : null;
+        },
+      },
+      {
+        name: "eulerpool",
+        run: async () => {
+          if (!eulerpoolReady()) return null;
+          const q = await fetchEulerpoolCryptoQuote(s);
+          return q ? { price: q.price, previousClose: q.previousClose } : null;
+        },
+      },
+    ]);
   }
 
-  // Stocks / ETFs: prefer Finnhub.
-  if (finnhubReady()) {
-    const q = await fetchFinnhubQuote(s);
-    if (q) return { price: q.current, previousClose: q.previousClose };
-  }
-  // Fallback to Twelve Data (also covers the no-Finnhub-key case).
-  if (twelveDataReady()) {
-    const q = await fetchTdQuote(s);
-    if (q) return { price: q.price, previousClose: q.previousClose };
-  }
-  return null;
+  // Stocks / ETFs: Finnhub -> Twelve Data -> Eulerpool.
+  return runChain<{ price: number; previousClose: number }>([
+    {
+      name: "finnhub",
+      run: async () => {
+        if (!finnhubReady()) return null;
+        const q = await fetchFinnhubQuote(s);
+        return q ? { price: q.current, previousClose: q.previousClose } : null;
+      },
+    },
+    {
+      name: "twelvedata",
+      run: async () => {
+        if (!twelveDataReady()) return null;
+        const q = await fetchTdQuote(s);
+        return q ? { price: q.price, previousClose: q.previousClose } : null;
+      },
+    },
+    {
+      name: "eulerpool",
+      run: async () => {
+        if (!eulerpoolReady()) return null;
+        const q = await fetchEulerpoolQuote(s);
+        return q ? { price: q.current, previousClose: q.previousClose } : null;
+      },
+    },
+  ]);
 }
 
 /**

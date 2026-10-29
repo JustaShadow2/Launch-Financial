@@ -3,6 +3,12 @@ import { config } from "../lib/config";
 import { isCryptoSymbol, normalizeSymbol } from "./symbols";
 import { fetchQuote as fetchFinnhubQuote, isConfigured as finnhubReady } from "./finnhub";
 import { fetchQuote as fetchTdQuote, isConfigured as twelveDataReady } from "./twelvedata";
+import {
+  fetchQuote as fetchEulerpoolQuote,
+  fetchCryptoQuote as fetchEulerpoolCryptoQuote,
+  isConfigured as eulerpoolReady,
+} from "./eulerpool";
+import { runChain } from "./providerChain";
 
 /**
  * In-memory cache of real quotes, kept warm ONLY for symbols on users'
@@ -49,21 +55,57 @@ function store(symbol: string, price: number, previousClose: number) {
 
 async function refreshOne(symbol: string): Promise<void> {
   const s = normalizeSymbol(symbol);
-  if (isCryptoSymbol(s)) {
-    if (!twelveDataReady()) return;
-    const q = await fetchTdQuote(s);
-    if (q) store(s, q.price, q.previousClose);
-    return;
-  }
-  // Stocks / ETFs: Finnhub preferred, Twelve Data fallback.
-  if (finnhubReady()) {
-    const q = await fetchFinnhubQuote(s);
-    if (q) return store(s, q.current, q.previousClose);
-  }
-  if (twelveDataReady()) {
-    const q = await fetchTdQuote(s);
-    if (q) store(s, q.price, q.previousClose);
-  }
+
+  // Same preference chains as marketData.fetchLiveQuote:
+  //   Crypto: Twelve Data -> Eulerpool.
+  //   Stocks/ETFs: Finnhub -> Twelve Data -> Eulerpool.
+  const quote = isCryptoSymbol(s)
+    ? await runChain<{ price: number; previousClose: number }>([
+        {
+          name: "twelvedata",
+          run: async () => {
+            if (!twelveDataReady()) return null;
+            const q = await fetchTdQuote(s);
+            return q ? { price: q.price, previousClose: q.previousClose } : null;
+          },
+        },
+        {
+          name: "eulerpool",
+          run: async () => {
+            if (!eulerpoolReady()) return null;
+            const q = await fetchEulerpoolCryptoQuote(s);
+            return q ? { price: q.price, previousClose: q.previousClose } : null;
+          },
+        },
+      ])
+    : await runChain<{ price: number; previousClose: number }>([
+        {
+          name: "finnhub",
+          run: async () => {
+            if (!finnhubReady()) return null;
+            const q = await fetchFinnhubQuote(s);
+            return q ? { price: q.current, previousClose: q.previousClose } : null;
+          },
+        },
+        {
+          name: "twelvedata",
+          run: async () => {
+            if (!twelveDataReady()) return null;
+            const q = await fetchTdQuote(s);
+            return q ? { price: q.price, previousClose: q.previousClose } : null;
+          },
+        },
+        {
+          name: "eulerpool",
+          run: async () => {
+            if (!eulerpoolReady()) return null;
+            const q = await fetchEulerpoolQuote(s);
+            return q ? { price: q.current, previousClose: q.previousClose } : null;
+          },
+        },
+      ]);
+
+  if (quote) store(s, quote.price, quote.previousClose);
 }
 
 /** Add a symbol to the warm set and prime it right away. */
@@ -109,6 +151,7 @@ export function startQuoteCache(): void {
   const sources: string[] = [];
   if (finnhubReady()) sources.push("Finnhub (stocks/ETFs)");
   if (twelveDataReady()) sources.push("Twelve Data (crypto + history)");
+  if (eulerpoolReady()) sources.push("Eulerpool (fallback quotes + fundamentals)");
 
   if (sources.length === 0) {
     console.log(
