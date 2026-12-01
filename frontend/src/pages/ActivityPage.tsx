@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { api } from "../api/client";
 import { useAccounts } from "../hooks/useAccounts";
 import { Order, Transaction } from "../api/types";
+import { LoadError } from "../components/LoadError";
 import { formatMoney, formatPrice, formatQty, gainClass } from "../lib/format";
 
 // Color the order status so terminal states read at a glance.
@@ -18,23 +19,27 @@ export default function ActivityPage() {
   const [txns, setTxns] = useState<Transaction[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(false);
 
   const activeId = accountId || accounts[0]?.accountId || "";
 
-  useEffect(() => {
+  function load() {
     if (!activeId) return;
     setLoading(true);
     Promise.all([
       api
         .get<{ transactions: Transaction[] }>(`/accounts/${activeId}/transactions`)
-        .then((r) => setTxns(r.transactions))
-        .catch(() => {}),
+        .then((r) => setTxns(r.transactions)),
       api
         .get<{ orders: Order[] }>(`/trade/orders?accountId=${encodeURIComponent(activeId)}`)
-        .then((r) => setOrders(r.orders))
-        .catch(() => {}),
-    ]).finally(() => setLoading(false));
-  }, [activeId]);
+        .then((r) => setOrders(r.orders)),
+    ])
+      .then(() => setError(false))
+      .catch(() => setError(true))
+      .finally(() => setLoading(false));
+  }
+
+  useEffect(load, [activeId]);
 
   function label(t: Transaction) {
     switch (t.type) {
@@ -89,6 +94,8 @@ export default function ActivityPage() {
 
       {loading ? (
         <div className="loading">Loading transactions…</div>
+      ) : error ? (
+        <LoadError message="Couldn't load your activity." onRetry={load} />
       ) : txns.length === 0 ? (
         <div className="card empty">No activity yet.</div>
       ) : (
@@ -135,6 +142,8 @@ export default function ActivityPage() {
 
       {loading ? (
         <div className="loading">Loading orders…</div>
+      ) : error ? (
+        <LoadError message="Couldn't load your orders." onRetry={load} />
       ) : orders.length === 0 ? (
         <div className="card empty">No orders yet.</div>
       ) : (

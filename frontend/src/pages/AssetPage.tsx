@@ -17,6 +17,7 @@ import {
   ProfilePanel,
 } from "../components/FundamentalsPanel";
 import { TradeTicket } from "../components/TradeTicket";
+import { LoadError } from "../components/LoadError";
 import { useFundamentals } from "../hooks/useFundamentals";
 import { formatMoney, formatPercent, formatPrice, gainClass } from "../lib/format";
 
@@ -35,6 +36,9 @@ export default function AssetPage() {
   const [range, setRange] = useState<(typeof RANGES)[number]>("1M");
   const [inWatchlist, setInWatchlist] = useState(false);
   const [tab, setTab] = useState<Tab>("Overview");
+  const [quoteError, setQuoteError] = useState(false);
+  const [historyError, setHistoryError] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
 
   // Capability tabs: data is lazy-loaded on first selection and kept once
   // fetched. `loaded` guards against refetching; a null value after loading
@@ -51,8 +55,12 @@ export default function AssetPage() {
     function loadQuote() {
       api
         .get<{ quote: Quote }>(`/market/quote/${symbol}`)
-        .then((r) => active && setQuote(r.quote))
-        .catch(() => {});
+        .then((r) => {
+          if (!active) return;
+          setQuote(r.quote);
+          setQuoteError(false);
+        })
+        .catch(() => active && setQuoteError(true));
     }
     loadQuote();
     const id = setInterval(loadQuote, 5000);
@@ -60,14 +68,22 @@ export default function AssetPage() {
       active = false;
       clearInterval(id);
     };
-  }, [symbol]);
+  }, [symbol, reloadKey]);
 
   useEffect(() => {
+    let active = true;
     api
       .get<{ candles: Candle[] }>(`/market/history/${symbol}?range=${range}`)
-      .then((r) => setCandles(r.candles))
-      .catch(() => {});
-  }, [symbol, range]);
+      .then((r) => {
+        if (!active) return;
+        setCandles(r.candles);
+        setHistoryError(false);
+      })
+      .catch(() => active && setHistoryError(true));
+    return () => {
+      active = false;
+    };
+  }, [symbol, range, reloadKey]);
 
   useEffect(() => {
     api
@@ -135,7 +151,17 @@ export default function AssetPage() {
     }
   }
 
-  if (!quote) return <div className="loading">Loading {symbol}…</div>;
+  if (!quote) {
+    if (quoteError) {
+      return (
+        <LoadError
+          message={`Couldn't load ${symbol}.`}
+          onRetry={() => setReloadKey((k) => k + 1)}
+        />
+      );
+    }
+    return <div className="loading">Loading {symbol}…</div>;
+  }
 
   const positive = quote.change >= 0;
 
@@ -228,11 +254,18 @@ export default function AssetPage() {
                 )}
               </div>
             )}
-            {candles.length > 1 && (
+            {candles.length > 1 ? (
               <div style={{ marginTop: 16 }}>
                 <PriceChart candles={candles} positive={positive} height={260} />
               </div>
-            )}
+            ) : historyError ? (
+              <div style={{ marginTop: 16 }}>
+                <LoadError
+                  message="Couldn't load the price chart."
+                  onRetry={() => setReloadKey((k) => k + 1)}
+                />
+              </div>
+            ) : null}
             <div className="seg seg-range mt-16">
               {RANGES.map((r) => (
                 <button key={r} className={range === r ? "active" : ""} onClick={() => setRange(r)}>

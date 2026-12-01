@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { api } from "../api/client";
 import { useAccounts } from "../hooks/useAccounts";
 import { NetWorthChart, NetWorthPoint } from "../components/NetWorthChart";
+import { LoadError } from "../components/LoadError";
 import { formatMoney, formatPercent, gainClass } from "../lib/format";
 import { useAuth } from "../context/AuthContext";
 import { DailyLesson, LearnStats } from "../api/types";
@@ -22,11 +23,19 @@ export default function DashboardPage() {
   const [net, setNet] = useState<NetWorth | null>(null);
   const [learnStats, setLearnStats] = useState<LearnStats | null>(null);
   const [daily, setDaily] = useState<DailyLesson | null>(null);
+  const [netError, setNetError] = useState(false);
   const navigate = useNavigate();
 
-  useEffect(() => {
-    api.get<NetWorth>("/accounts/net-worth").then(setNet).catch(() => {});
-  }, [accounts]);
+  function loadNet() {
+    api
+      .get<NetWorth>("/accounts/net-worth")
+      .then((r) => {
+        setNet(r);
+        setNetError(false);
+      })
+      .catch(() => setNetError(true));
+  }
+  useEffect(loadNet, [accounts]);
 
   useEffect(() => {
     api.get<LearnStats>("/learn/stats").then(setLearnStats).catch(() => {});
@@ -36,12 +45,20 @@ export default function DashboardPage() {
   // Real net-worth history over the selected range.
   const [range, setRange] = useState<Range>("1M");
   const [history, setHistory] = useState<NetWorthPoint[]>([]);
-  useEffect(() => {
+  const [historyError, setHistoryError] = useState(false);
+  function loadHistory() {
     api
       .get<{ points: NetWorthPoint[] }>(`/accounts/net-worth/history?range=${range}`)
-      .then((r) => setHistory(r.points))
-      .catch(() => setHistory([]));
-  }, [range, accounts]);
+      .then((r) => {
+        setHistory(r.points);
+        setHistoryError(false);
+      })
+      .catch(() => {
+        setHistory([]);
+        setHistoryError(true);
+      });
+  }
+  useEffect(loadHistory, [range, accounts]);
 
   // Period change: first vs last point of the shown range.
   const periodStart = history.length > 0 ? history[0].value : 0;
@@ -67,13 +84,23 @@ export default function DashboardPage() {
 
       <div className="card">
         <div className="stat-label">Net worth</div>
-        <div className="stat-value big">{formatMoney(net?.total ?? 0)}</div>
-        <div className={gainClass(periodChange)} style={{ marginTop: 6, fontWeight: 600 }}>
-          {formatMoney(periodChange, { sign: true })} ({formatPercent(periodChangePct)}){" "}
-          <span className="muted" style={{ fontWeight: 400 }}>{rangeLabel[range]}</span>
-        </div>
+        {netError && net === null ? (
+          <LoadError message="Couldn't load your net worth." onRetry={loadNet} />
+        ) : (
+          <>
+            <div className="stat-value big">{formatMoney(net?.total ?? 0)}</div>
+            <div className={gainClass(periodChange)} style={{ marginTop: 6, fontWeight: 600 }}>
+              {formatMoney(periodChange, { sign: true })} ({formatPercent(periodChangePct)}){" "}
+              <span className="muted" style={{ fontWeight: 400 }}>{rangeLabel[range]}</span>
+            </div>
+          </>
+        )}
 
-        {history.length > 1 ? (
+        {historyError ? (
+          <div style={{ marginTop: 16 }}>
+            <LoadError message="Couldn't load net-worth history." onRetry={loadHistory} />
+          </div>
+        ) : history.length > 1 ? (
           <div style={{ marginTop: 16 }}>
             <NetWorthChart points={history} positive={periodChange >= 0} height={200} range={range} />
           </div>
@@ -108,7 +135,7 @@ export default function DashboardPage() {
       </div>
 
       {daily && (
-        <div className="card daily-card mt-16" style={{ cursor: "pointer" }} onClick={() => navigate(`/learn/lesson/${daily.lessonId}`)}>
+        <div className="card daily-card mt-16">
           <div>
             <div className="row" style={{ gap: 8, marginBottom: 4 }}>
               <span className="pill">🔥 {learnStats?.currentStreak ?? 0} day streak</span>
@@ -122,7 +149,7 @@ export default function DashboardPage() {
               {daily.courseTitle} · {daily.minutes} min · +{daily.xp} XP
             </div>
           </div>
-          <button className="btn" onClick={(e) => { e.stopPropagation(); navigate(`/learn/lesson/${daily.lessonId}`); }}>
+          <button className="btn" onClick={() => navigate(`/learn/lesson/${daily.lessonId}`)}>
             {learnStats?.dailyGoalMet ? "Continue" : "Start"}
           </button>
         </div>

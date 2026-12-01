@@ -14,7 +14,19 @@ function HoldingRow({ p, onOpen }: { p: Position; onOpen: () => void }) {
   const { fundamentals, analysts, loading } = useFundamentals(p.symbol, expanded);
   return (
     <>
-      <tr className="clickable" onClick={onOpen}>
+      <tr
+        className="clickable"
+        role="button"
+        tabIndex={0}
+        aria-label={`Open ${p.symbol}`}
+        onClick={onOpen}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            if (e.key === " ") e.preventDefault();
+            onOpen();
+          }
+        }}
+      >
         <td style={{ paddingRight: 0 }}>
           <button
             className="fund-toggle"

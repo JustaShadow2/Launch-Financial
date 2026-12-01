@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { api } from "../api/client";
 import { Quote } from "../api/types";
 import { FundamentalSignals } from "../components/FundamentalSignals";
+import { LoadError } from "../components/LoadError";
 import { useFundamentals } from "../hooks/useFundamentals";
 import { formatPercent, formatPrice, gainClass } from "../lib/format";
 
@@ -21,7 +22,19 @@ function WatchRow({
   const { fundamentals, analysts, loading } = useFundamentals(q.symbol, expanded);
   return (
     <>
-      <tr className="clickable" onClick={onOpen}>
+      <tr
+        className="clickable"
+        role="button"
+        tabIndex={0}
+        aria-label={`Open ${q.symbol}`}
+        onClick={onOpen}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            if (e.key === " ") e.preventDefault();
+            onOpen();
+          }
+        }}
+      >
         <td style={{ paddingRight: 0 }}>
           <button
             className="star-btn on"
@@ -75,13 +88,17 @@ function WatchRow({
 export default function WatchlistPage() {
   const [items, setItems] = useState<Quote[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
   const navigate = useNavigate();
 
   function load() {
     api
       .get<{ items: Quote[] }>("/watchlist")
-      .then((r) => setItems(r.items))
-      .catch(() => {})
+      .then((r) => {
+        setItems(r.items);
+        setError(false);
+      })
+      .catch(() => setError(true))
       .finally(() => setLoading(false));
   }
 
@@ -104,7 +121,9 @@ export default function WatchlistPage() {
       <h1 className="page-title">Watchlist</h1>
       <p className="page-sub">Track symbols you're interested in.</p>
 
-      {items.length === 0 ? (
+      {error && items.length === 0 ? (
+        <LoadError message="Couldn't load your watchlist." onRetry={load} />
+      ) : items.length === 0 ? (
         <div className="card empty">
           Your watchlist is empty. To begin adding symbols, open an asset from the{" "}
           <Link to="/market" className="inline-link">Market</Link> or{" "}

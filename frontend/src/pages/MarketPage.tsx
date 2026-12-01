@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { api } from "../api/client";
 import { Quote, SymbolInfo } from "../api/types";
 import { FundamentalSignals } from "../components/FundamentalSignals";
+import { LoadError } from "../components/LoadError";
 import { useFundamentals } from "../hooks/useFundamentals";
 import { formatPercent, formatPrice, gainClass } from "../lib/format";
 
@@ -34,7 +35,19 @@ function QuoteRow({
   const { fundamentals, analysts, loading } = useFundamentals(q.symbol, expanded);
   return (
     <>
-      <tr className="clickable" onClick={() => onOpen(q.symbol)}>
+      <tr
+        className="clickable"
+        role="button"
+        tabIndex={0}
+        aria-label={`Open ${q.symbol}`}
+        onClick={() => onOpen(q.symbol)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            if (e.key === " ") e.preventDefault();
+            onOpen(q.symbol);
+          }
+        }}
+      >
         <td style={{ paddingRight: 0 }}>
           <button
             className={`star-btn ${watched ? "on" : ""}`}
@@ -137,6 +150,8 @@ export default function MarketPage() {
   const [popular, setPopular] = useState<PopularGroup[]>([]);
   const [watched, setWatched] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const navigate = useNavigate();
   const debounceRef = useRef<ReturnType<typeof setTimeout>>();
 
@@ -153,8 +168,9 @@ export default function MarketPage() {
           setWatchQuotes(w.quotes);
           setPopular(p.groups);
           setWatched(new Set(w.quotes.map((q) => q.symbol)));
+          setError(false);
         })
-        .catch(() => {})
+        .catch(() => active && setError(true))
         .finally(() => active && setLoading(false));
     }
     load();
@@ -163,7 +179,7 @@ export default function MarketPage() {
       active = false;
       clearInterval(id);
     };
-  }, []);
+  }, [reloadKey]);
 
   // Debounced live symbol search.
   useEffect(() => {
@@ -246,7 +262,20 @@ export default function MarketPage() {
               </thead>
               <tbody>
                 {results.map((r) => (
-                  <tr key={r.symbol} className="clickable" onClick={() => open(r.symbol)}>
+                  <tr
+                    key={r.symbol}
+                    className="clickable"
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`Open ${r.symbol}`}
+                    onClick={() => open(r.symbol)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        if (e.key === " ") e.preventDefault();
+                        open(r.symbol);
+                      }
+                    }}
+                  >
                     <td style={{ fontWeight: 600 }}>{r.symbol}</td>
                     <td className="muted">{r.name}</td>
                     <td>
@@ -260,6 +289,11 @@ export default function MarketPage() {
         </div>
       ) : loading ? (
         <div className="loading">Loading market…</div>
+      ) : error && watchQuotes.length === 0 && popular.length === 0 ? (
+        <LoadError
+          message="Couldn't load the market."
+          onRetry={() => setReloadKey((k) => k + 1)}
+        />
       ) : (
         <div className="market-sections">
           {/* Watchlist first, if the user has one */}
