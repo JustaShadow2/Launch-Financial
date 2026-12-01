@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { randomInt } from "crypto";
 import { z } from "zod";
 import bcrypt from "bcryptjs";
 import { prisma } from "../lib/prisma";
@@ -249,7 +250,8 @@ const MAX_ACTIVE_REQUESTS_PER_WINDOW = 3;
 const REQUEST_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
 
 function generateOtp(): string {
-  return String(Math.floor(100000 + Math.random() * 900000)); // 6 digits
+  // Cryptographically strong 6-digit code (randomInt upper bound is exclusive).
+  return String(randomInt(100000, 1000000)); // 6 digits
 }
 
 const forgotSchema = z.object({ email: z.string().email() });

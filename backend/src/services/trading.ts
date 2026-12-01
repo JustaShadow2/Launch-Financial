@@ -49,17 +49,24 @@ export async function executeBuy({ accountId, userId, symbol, quantity }: TradeI
   symbol = normalizeSymbol(symbol);
   if (!(quantity > 0)) throw new TradeError("Quantity must be greater than 0");
 
-  const account = await getOwnedAccount(accountId, userId);
+  // Ownership is verified before pricing; the funds check itself happens inside
+  // the transaction against a freshly-read balance (H5).
+  await getOwnedAccount(accountId, userId);
   const price = await priceFor(symbol);
   const cost = money(price * quantity);
 
-  if (cost > account.cashBalance + 1e-9) {
-    throw new TradeError(
-      `Insufficient funds. Cost $${cost.toFixed(2)} exceeds cash balance $${account.cashBalance.toFixed(2)}`
-    );
-  }
-
   return prisma.$transaction(async (tx) => {
+    // Re-read the account INSIDE the transaction so the sufficiency check uses
+    // the current balance, not a stale pre-transaction snapshot (H5).
+    const account = await tx.account.findUnique({ where: { id: accountId } });
+    if (!account) throw new TradeError("Account not found", 404);
+
+    if (cost > account.cashBalance + 1e-9) {
+      throw new TradeError(
+        `Insufficient funds. Cost $${cost.toFixed(2)} exceeds cash balance $${account.cashBalance.toFixed(2)}`
+      );
+    }
+
     const existing = await tx.holding.findUnique({
       where: { accountId_symbol: { accountId, symbol } },
     });
@@ -77,10 +84,18 @@ export async function executeBuy({ accountId, userId, symbol, quantity }: TradeI
       });
     }
 
-    await tx.account.update({
-      where: { id: accountId },
+    // Conditional debit: only succeeds if the row still has enough cash. If a
+    // concurrent buy already drained the balance below `cost`, this matches 0
+    // rows and we reject cleanly instead of driving cash negative (H5).
+    const debited = await tx.account.updateMany({
+      where: { id: accountId, cashBalance: { gte: cost } },
       data: { cashBalance: money(account.cashBalance - cost) },
     });
+    if (debited.count === 0) {
+      throw new TradeError(
+        `Insufficient funds. Cost $${cost.toFixed(2)} exceeds cash balance $${account.cashBalance.toFixed(2)}`
+      );
+    }
 
     await tx.transaction.create({
       data: {
@@ -114,29 +129,47 @@ export async function executeSell({ accountId, userId, symbol, quantity }: Trade
   symbol = normalizeSymbol(symbol);
   if (!(quantity > 0)) throw new TradeError("Quantity must be greater than 0");
 
-  const account = await getOwnedAccount(accountId, userId);
-  const holding = await prisma.holding.findUnique({
-    where: { accountId_symbol: { accountId, symbol } },
-  });
-
-  if (!holding || holding.quantity + 1e-9 < quantity) {
-    throw new TradeError(
-      `Not enough shares. You hold ${holding?.quantity ?? 0} ${symbol}`
-    );
-  }
-
+  // Ownership verified up front; the share-sufficiency check happens inside the
+  // transaction against a freshly-read holding (H5).
+  await getOwnedAccount(accountId, userId);
   const price = await priceFor(symbol);
   const proceeds = money(price * quantity);
 
   return prisma.$transaction(async (tx) => {
+    const account = await tx.account.findUnique({ where: { id: accountId } });
+    if (!account) throw new TradeError("Account not found", 404);
+
+    // Re-read the holding INSIDE the transaction so the share check uses the
+    // current quantity, not a stale pre-transaction snapshot (H5).
+    const holding = await tx.holding.findUnique({
+      where: { accountId_symbol: { accountId, symbol } },
+    });
+
+    if (!holding || holding.quantity + 1e-9 < quantity) {
+      throw new TradeError(
+        `Not enough shares. You hold ${holding?.quantity ?? 0} ${symbol}`
+      );
+    }
+
     const remaining = holding.quantity - quantity;
     if (remaining <= 1e-9) {
-      await tx.holding.delete({ where: { id: holding.id } });
+      // Conditional delete: a concurrent sell that already took these shares
+      // leaves 0 rows to delete, so we reject instead of overselling (H5).
+      const deleted = await tx.holding.deleteMany({
+        where: { id: holding.id, quantity: { gte: quantity - 1e-9 } },
+      });
+      if (deleted.count === 0) {
+        throw new TradeError(`Not enough shares. You hold ${holding.quantity} ${symbol}`);
+      }
     } else {
-      await tx.holding.update({
-        where: { id: holding.id },
+      // Conditional decrement guarded on the still-sufficient quantity.
+      const updated = await tx.holding.updateMany({
+        where: { id: holding.id, quantity: { gte: quantity - 1e-9 } },
         data: { quantity: remaining }, // avgCost unchanged on sell
       });
+      if (updated.count === 0) {
+        throw new TradeError(`Not enough shares. You hold ${holding.quantity} ${symbol}`);
+      }
     }
 
     await tx.account.update({

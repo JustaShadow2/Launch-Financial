@@ -1,8 +1,10 @@
 import express, { NextFunction, Request, Response } from "express";
 import cors from "cors";
+import helmet from "helmet";
 import path from "path";
 import fs from "fs";
 import { config } from "./lib/config";
+import { validateEnv } from "./lib/validateEnv";
 import { authRouter } from "./routes/auth";
 import { accountsRouter } from "./routes/accounts";
 import { marketRouter } from "./routes/market";
@@ -11,16 +13,86 @@ import { watchlistRouter } from "./routes/watchlist";
 import { learnRouter } from "./routes/learn";
 import { coachRouter } from "./routes/coach";
 import { startQuoteCache } from "./services/quoteCache";
+import { globalLimiter, authLimiter } from "./middleware/rateLimit";
+
+// H1: fail fast on an insecure/missing production environment before we bind.
+validateEnv();
+
+const isProd = process.env.NODE_ENV === "production";
 
 const app = express();
 
-app.use(cors());
+// We run behind Render's proxy in production; trust it so express-rate-limit
+// keys on the real client IP (X-Forwarded-For) rather than the proxy's.
+if (isProd) app.set("trust proxy", 1);
+
+// H4: security headers (helmet). CSP is configured to be compatible with the
+// SPA and Recharts: Recharts renders inline SVG/CSS so 'unsafe-inline' styles
+// are required; scripts stay locked to 'self' (no inline scripts needed by the
+// Vite build). connect-src allows same-origin API/XHR. In dev we additionally
+// allow the Vite dev server (ws for HMR). CSP can be relaxed via CSP_MODE
+// (on | report-only | off); the other headers (HSTS, nosniff, frameguard)
+// always apply.
+const cspDirectives = {
+  defaultSrc: ["'self'"],
+  scriptSrc: ["'self'"],
+  // Recharts/inline component styles need 'unsafe-inline' for CSS.
+  styleSrc: ["'self'", "'unsafe-inline'"],
+  imgSrc: ["'self'", "data:", "blob:"],
+  fontSrc: ["'self'", "data:"],
+  connectSrc: isProd ? ["'self'"] : ["'self'", "ws:", "http://localhost:5173"],
+  objectSrc: ["'none'"],
+  frameAncestors: ["'self'"],
+} as const;
+
+app.use(
+  helmet({
+    contentSecurityPolicy:
+      config.cspMode === "off"
+        ? false
+        : {
+            useDefaults: true,
+            directives: cspDirectives as unknown as Record<string, string[]>,
+            reportOnly: config.cspMode === "report-only",
+          },
+  })
+);
+
+// H3: lock CORS. Production SPA is served same-origin (no CORS needed), so we
+// only enable cross-origin access for explicitly configured origins. In dev we
+// allow the Vite dev server origin so localhost:5173 -> localhost:4137 works.
+const configuredOrigins = config.corsOrigin
+  .split(",")
+  .map((o) => o.trim())
+  .filter(Boolean);
+const allowedOrigins = isProd ? configuredOrigins : [...configuredOrigins, "http://localhost:5173"];
+
+app.use(
+  cors({
+    origin(origin, callback) {
+      // Same-origin / non-browser requests (curl, server-to-server) send no
+      // Origin header — always allow those.
+      if (!origin) return callback(null, true);
+      if (allowedOrigins.includes(origin)) return callback(null, true);
+      return callback(new Error("Not allowed by CORS"));
+    },
+  })
+);
+
 app.use(express.json());
+
+// H2: loose global limiter across the whole API surface.
+app.use("/api", globalLimiter);
 
 app.get("/api/health", (_req, res) => {
   res.json({ status: "ok", service: "launch-financial-api", time: new Date().toISOString() });
 });
 
+// Strict limiter on the auth-sensitive endpoints (login, register,
+// forgot-password) layered in front of the auth router.
+app.use("/api/auth/login", authLimiter);
+app.use("/api/auth/register", authLimiter);
+app.use("/api/auth/forgot-password", authLimiter);
 app.use("/api/auth", authRouter);
 app.use("/api/accounts", accountsRouter);
 app.use("/api/market", marketRouter);
@@ -49,12 +121,18 @@ app.use((_req, res) => {
   res.status(404).json({ error: "Not found" });
 });
 
-// Central error handler
+// Central error handler (M1). Intentional 4xx errors (TradeError, Zod
+// validation, UnknownSymbolError, etc.) carry a client-safe message and keep
+// it. For 5xx we log the full error server-side but return a fixed generic
+// message so internal/schema/connection details never reach the client.
 app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
   const e = err as Error & { status?: number };
   const status = e.status || 500;
-  if (status >= 500) console.error(e);
-  res.status(status).json({ error: e.message || "Internal server error" });
+  if (status >= 500) {
+    console.error(e);
+    return res.status(status).json({ error: "Internal server error" });
+  }
+  res.status(status).json({ error: e.message || "Request failed" });
 });
 
 app.listen(config.port, () => {

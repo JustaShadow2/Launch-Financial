@@ -20,6 +20,21 @@ export const config = {
   cryptoRefreshMs: parseInt(process.env.CRYPTO_REFRESH_MS || "30000", 10),
   // How long real historical series are cached before refetching.
   historyCacheMs: parseInt(process.env.HISTORY_CACHE_MS || "3600000", 10),
+  // CORS (H3). Allowed browser origin(s) for cross-origin API calls. In the
+  // single-service production deploy the SPA is served same-origin so no entry
+  // is required. Accepts a comma-separated list. Falls back to APP_ORIGIN.
+  corsOrigin: process.env.CORS_ORIGIN || process.env.APP_ORIGIN || "",
+  // Rate limiting (H2). Windows in ms; max = requests per window per IP.
+  // Global limiter guards all of /api; the stricter auth limiter guards
+  // login/register/forgot-password against brute force and account spam.
+  rateLimitWindowMs: parseInt(process.env.RATE_LIMIT_WINDOW_MS || "900000", 10),
+  rateLimitMax: parseInt(process.env.RATE_LIMIT_MAX || "300", 10),
+  authRateLimitWindowMs: parseInt(process.env.AUTH_RATE_LIMIT_WINDOW_MS || "900000", 10),
+  authRateLimitMax: parseInt(process.env.AUTH_RATE_LIMIT_MAX || "10", 10),
+  // Content-Security-Policy mode (H4): "on" enables the SPA-compatible CSP,
+  // "report-only" sends it as report-only (does not block), "off" disables CSP
+  // while keeping the other helmet headers (HSTS, nosniff, frame options).
+  cspMode: (process.env.CSP_MODE || "on") as "on" | "report-only" | "off",
   // In production the backend also serves the built frontend as static files.
   // Set to the absolute path of frontend/dist. Empty in dev (Vite serves it).
   serveStaticDir: process.env.SERVE_STATIC_DIR || "",
