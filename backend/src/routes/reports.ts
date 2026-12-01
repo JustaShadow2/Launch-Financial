@@ -6,6 +6,8 @@ import {
   CostBasisMethod,
   RealizedPnlOptions,
 } from "../services/realizedPnl";
+import { computePortfolioAnalytics } from "../services/analytics";
+import { config } from "../lib/config";
 
 export const reportsRouter = Router();
 
@@ -52,5 +54,21 @@ reportsRouter.get(
       .type("text/csv")
       .setHeader("Content-Disposition", `attachment; filename="realized-pnl-${suffix}.csv"`);
     res.send(toCsv(report.events));
+  })
+);
+
+// GET /api/reports/analytics?benchmark=&range=1W|1M|3M|1Y
+// Portfolio analytics: allocation, concentration, day change, and an
+// equity-curve-vs-benchmark comparison (plus an optional dividend projection).
+reportsRouter.get(
+  "/analytics",
+  asyncHandler(async (req: AuthedRequest, res) => {
+    const benchmark =
+      typeof req.query.benchmark === "string" && req.query.benchmark.trim()
+        ? req.query.benchmark.trim()
+        : config.analyticsBenchmark;
+    const range = typeof req.query.range === "string" ? req.query.range : "1M";
+    const analytics = await computePortfolioAnalytics(req.userId!, { benchmark, range });
+    res.json(analytics);
   })
 );

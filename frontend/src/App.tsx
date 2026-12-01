@@ -7,6 +7,7 @@ import ForgotPasswordPage from "./pages/ForgotPasswordPage";
 import ProfilePage from "./pages/ProfilePage";
 import DashboardPage from "./pages/DashboardPage";
 import PortfolioPage from "./pages/PortfolioPage";
+import AnalyticsPage from "./pages/AnalyticsPage";
 import MarketPage from "./pages/MarketPage";
 import AssetPage from "./pages/AssetPage";
 import WatchlistPage from "./pages/WatchlistPage";
@@ -45,6 +46,7 @@ export default function App() {
       <Route path="/" element={<Protected><DashboardPage /></Protected>} />
       <Route path="/profile" element={<Protected><ProfilePage /></Protected>} />
       <Route path="/portfolio" element={<Protected><PortfolioPage /></Protected>} />
+      <Route path="/analytics" element={<Protected><AnalyticsPage /></Protected>} />
       <Route path="/market" element={<Protected><MarketPage /></Protected>} />
       <Route path="/asset/:symbol" element={<Protected><AssetPage /></Protected>} />
       <Route path="/watchlist" element={<Protected><WatchlistPage /></Protected>} />

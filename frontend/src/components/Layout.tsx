@@ -5,6 +5,7 @@ import { useAuth } from "../context/AuthContext";
 const links = [
   { to: "/", label: "Home", icon: "🏠", end: true },
   { to: "/portfolio", label: "Portfolio", icon: "📊" },
+  { to: "/analytics", label: "Analytics", icon: "🧭" },
   { to: "/market", label: "Market", icon: "📈" },
   { to: "/learn", label: "Learn", icon: "🎓" },
   { to: "/coach", label: "Coach", icon: "🧑‍🏫" },

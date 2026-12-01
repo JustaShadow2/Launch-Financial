@@ -238,6 +238,67 @@ export interface RealizedPnlReport {
   events: RealizedEvent[];
 }
 
+// ── Portfolio analytics (mirror backend analytics.ts) ────────────────────────
+
+export interface AllocationSlice {
+  symbol: string;
+  weight: number;
+  marketValue: number;
+}
+
+export interface AssetTypeSlice {
+  assetType: string;
+  weight: number;
+  marketValue: number;
+}
+
+export interface Concentration {
+  largestPositionPct: number;
+  top5Pct: number;
+  herfindahl: number;
+  interpretation: string;
+}
+
+export interface DayChange {
+  amount: number;
+  percent: number;
+}
+
+export interface IndexPoint {
+  t: number;
+  index: number;
+}
+
+export interface Performance {
+  portfolio: IndexPoint[];
+  benchmark: IndexPoint[] | null;
+  benchmarkSymbol: string;
+}
+
+export interface DividendHolding {
+  symbol: string;
+  annualDividendPerShare: number;
+  quantity: number;
+  projectedAnnual: number;
+}
+
+export interface DividendProjection {
+  projectedAnnualDividends: number;
+  holdings: DividendHolding[];
+}
+
+export interface PortfolioAnalytics {
+  totalValue: number;
+  allocation: {
+    byAssetType: AssetTypeSlice[];
+    bySymbol: AllocationSlice[];
+  };
+  concentration: Concentration;
+  dayChange: DayChange;
+  performance: Performance;
+  dividends?: DividendProjection;
+}
+
 // ── Learning ────────────────────────────────────────────────────────────────
 
 export type LessonStatus = "completed" | "current" | "locked";
