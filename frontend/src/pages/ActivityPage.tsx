@@ -2,13 +2,21 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api/client";
 import { useAccounts } from "../hooks/useAccounts";
-import { Transaction } from "../api/types";
+import { Order, Transaction } from "../api/types";
 import { formatMoney, formatPrice, formatQty, gainClass } from "../lib/format";
+
+// Color the order status so terminal states read at a glance.
+function statusClass(status: string): string {
+  if (status === "FILLED") return "gain";
+  if (status === "REJECTED") return "loss";
+  return "muted";
+}
 
 export default function ActivityPage() {
   const { accounts, loading: accLoading } = useAccounts();
   const [accountId, setAccountId] = useState<string>("");
   const [txns, setTxns] = useState<Transaction[]>([]);
+  const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(false);
 
   const activeId = accountId || accounts[0]?.accountId || "";
@@ -16,11 +24,16 @@ export default function ActivityPage() {
   useEffect(() => {
     if (!activeId) return;
     setLoading(true);
-    api
-      .get<{ transactions: Transaction[] }>(`/accounts/${activeId}/transactions`)
-      .then((r) => setTxns(r.transactions))
-      .catch(() => {})
-      .finally(() => setLoading(false));
+    Promise.all([
+      api
+        .get<{ transactions: Transaction[] }>(`/accounts/${activeId}/transactions`)
+        .then((r) => setTxns(r.transactions))
+        .catch(() => {}),
+      api
+        .get<{ orders: Order[] }>(`/trade/orders?accountId=${encodeURIComponent(activeId)}`)
+        .then((r) => setOrders(r.orders))
+        .catch(() => {}),
+    ]).finally(() => setLoading(false));
   }, [activeId]);
 
   function label(t: Transaction) {
@@ -107,6 +120,57 @@ export default function ActivityPage() {
                   </td>
                   <td className={gainClass(t.amount)} style={{ textAlign: "right", fontWeight: 600 }}>
                     {formatMoney(t.amount, { sign: true })}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <h2 className="page-title" style={{ fontSize: 20, marginTop: 32 }}>
+        Order history
+      </h2>
+      <p className="page-sub">Every order you placed and how it resolved.</p>
+
+      {loading ? (
+        <div className="loading">Loading orders…</div>
+      ) : orders.length === 0 ? (
+        <div className="card empty">No orders yet.</div>
+      ) : (
+        <div className="card" style={{ padding: 0 }}>
+          <table>
+            <thead>
+              <tr>
+                <th>Order</th>
+                <th>Symbol</th>
+                <th>Qty</th>
+                <th>Date</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {orders.map((o) => (
+                <tr key={o.id}>
+                  <td>
+                    <span className={o.side === "BUY" ? "tag-buy" : "tag-sell"}>
+                      {o.side} {o.type.replace("_", " ")}
+                    </span>
+                  </td>
+                  <td style={{ fontWeight: 600 }}>{o.symbol}</td>
+                  <td>{formatQty(o.quantity)}</td>
+                  <td className="muted" style={{ fontSize: 14 }}>
+                    {new Date(o.createdAt).toLocaleString()}
+                  </td>
+                  <td>
+                    <span className={statusClass(o.status)} style={{ fontWeight: 600 }}>
+                      {o.status}
+                    </span>
+                    {o.status === "REJECTED" && o.rejectReason && (
+                      <span className="muted" style={{ fontSize: 12, display: "block" }}>
+                        {o.rejectReason}
+                      </span>
+                    )}
                   </td>
                 </tr>
               ))}

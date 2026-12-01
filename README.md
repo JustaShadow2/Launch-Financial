@@ -136,6 +136,27 @@ The Coach tab is powered by [Groq](https://console.groq.com). The chat model is 
 
 - Trades execute immediately at the current real price. Buys reduce cash and update the position's average cost; sells increase cash and reduce quantity. Everything is recorded in the transaction and order ledgers.
 
+## Order management (OMS)
+
+Beyond one-click market orders, the trade ticket supports resting order types that a background engine matches against live quotes:
+
+- **Market** — fills immediately at the current price (the original one-click buy/sell).
+- **Limit** — fills at your limit price or better once the market reaches it.
+- **Stop** — becomes a market order once the stop price is touched.
+- **Stop-limit** — arms at the stop price, then fills at the limit price.
+- **Trailing stop** — stop that ratchets with the favourable extreme by a fixed amount or percent.
+
+Every order carries a **time-in-force**: `DAY` (default — expires at the end of the UTC trading day) or `GTC` (good-til-cancelled, rests until filled or cancelled). Open orders are listed on the **Orders** page where you can cancel them; order status (`PENDING` / `FILLED` / `CANCELLED` / `REJECTED` / `EXPIRED`) is visible in Activity history.
+
+Tune the engine with `ORDER_ENGINE_INTERVAL_MS` (scan cadence, default 5000ms) and `ORDER_ENGINE_MARKET_HOURS_ONLY` (gate equities to market hours, default true).
+
+**Simulation simplifications** — this is a learning simulator, not a real exchange:
+
+- **Discrete polled prices.** The engine evaluates triggers against periodic quote snapshots, so there are no intrabar fills; a price touched between polls can be missed.
+- **No partial fills.** An order fills in full at the modelled fill price or not at all on a given tick.
+- **Simplified UTC market hours.** Equity hours are approximated in UTC with no holiday calendar or early closes; crypto trades around the clock.
+- **Per-process, in-memory engine.** The matching engine (like the quote cache) runs inside the single app process and holds no cross-instance state — fine for the single-instance Render deploy, not for horizontal scaling.
+
 ## Deployment (Render + Neon)
 
 The repo includes a `Dockerfile` (builds the frontend and backend into one image; the backend also serves the built frontend) and a `render.yaml` Blueprint.

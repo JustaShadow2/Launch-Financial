@@ -9,6 +9,7 @@ const links = [
   { to: "/learn", label: "Learn", icon: "🎓" },
   { to: "/coach", label: "Coach", icon: "🧑‍🏫" },
   { to: "/watchlist", label: "Watchlist", icon: "⭐" },
+  { to: "/orders", label: "Orders", icon: "🧾" },
   { to: "/activity", label: "Activity", icon: "📄" },
   { to: "/funding", label: "Transfer", icon: "💸" },
 ];

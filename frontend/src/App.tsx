@@ -11,6 +11,7 @@ import MarketPage from "./pages/MarketPage";
 import AssetPage from "./pages/AssetPage";
 import WatchlistPage from "./pages/WatchlistPage";
 import ActivityPage from "./pages/ActivityPage";
+import OrdersPage from "./pages/OrdersPage";
 import FundingPage from "./pages/FundingPage";
 import LearnPage from "./pages/LearnPage";
 import LessonPage from "./pages/LessonPage";
@@ -48,6 +49,7 @@ export default function App() {
       <Route path="/asset/:symbol" element={<Protected><AssetPage /></Protected>} />
       <Route path="/watchlist" element={<Protected><WatchlistPage /></Protected>} />
       <Route path="/activity" element={<Protected><ActivityPage /></Protected>} />
+      <Route path="/orders" element={<Protected><OrdersPage /></Protected>} />
       <Route path="/funding" element={<Protected><FundingPage /></Protected>} />
       <Route path="/learn" element={<Protected><LearnPage /></Protected>} />
       <Route path="/learn/lesson/:lessonId" element={<Protected><LessonPage /></Protected>} />

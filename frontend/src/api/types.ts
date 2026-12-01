@@ -58,17 +58,50 @@ export interface Transaction {
   createdAt: string;
 }
 
+export type OrderSide = "BUY" | "SELL";
+export type OrderType = "MARKET" | "LIMIT" | "STOP" | "STOP_LIMIT" | "TRAILING_STOP";
+export type TimeInForce = "DAY" | "GTC";
+export type OrderStatus = "PENDING" | "FILLED" | "CANCELLED" | "REJECTED" | "EXPIRED";
+
 export interface Order {
   id: string;
   accountId: string;
   symbol: string;
-  side: "BUY" | "SELL";
+  side: OrderSide;
   type: string;
   quantity: number;
   status: string;
   filledPrice?: number | null;
+  // OMS lifecycle fields (all nullable; mirror the backend Order model).
+  limitPrice?: number | null;
+  stopPrice?: number | null;
+  trailAmount?: number | null;
+  trailPercent?: number | null;
+  trailWaterMark?: number | null;
+  timeInForce?: TimeInForce | null;
+  rejectReason?: string | null;
+  filledAt?: string | null;
+  cancelledAt?: string | null;
+  expiredAt?: string | null;
   createdAt: string;
 }
+
+// Mirrors the POST /trade/orders discriminated union in backend orders.ts.
+// Fields common to every order type.
+interface PlaceOrderBase {
+  accountId: string;
+  symbol: string;
+  side: OrderSide;
+  quantity: number;
+  timeInForce: TimeInForce;
+}
+
+export type PlaceOrderInput =
+  | (PlaceOrderBase & { type: "MARKET" })
+  | (PlaceOrderBase & { type: "LIMIT"; limitPrice: number })
+  | (PlaceOrderBase & { type: "STOP"; stopPrice: number })
+  | (PlaceOrderBase & { type: "STOP_LIMIT"; stopPrice: number; limitPrice: number })
+  | (PlaceOrderBase & { type: "TRAILING_STOP"; trailAmount?: number; trailPercent?: number });
 
 export interface Candle {
   t: number;
