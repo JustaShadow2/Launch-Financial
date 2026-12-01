@@ -13,6 +13,7 @@ import { watchlistRouter } from "./routes/watchlist";
 import { learnRouter } from "./routes/learn";
 import { coachRouter } from "./routes/coach";
 import { startQuoteCache } from "./services/quoteCache";
+import { startOrderEngine } from "./services/orderEngine";
 import { globalLimiter, authLimiter } from "./middleware/rateLimit";
 
 // H1: fail fast on an insecure/missing production environment before we bind.
@@ -139,4 +140,8 @@ app.listen(config.port, () => {
   console.log(`API listening on http://localhost:${config.port}`);
   // Begin refreshing real quotes in the background (no-op without an API key).
   startQuoteCache();
+  // Start the OMS order-matching engine, which reuses the warm quote cache to
+  // match resting orders. Like quoteCache, its state is per-process/in-memory —
+  // fine for the single-instance Render deploy (resting orders live in the DB).
+  startOrderEngine();
 });

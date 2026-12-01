@@ -18,6 +18,13 @@ export const config = {
   quoteRefreshMs: parseInt(process.env.QUOTE_REFRESH_MS || "15000", 10),
   // Crypto quotes refresh less often to respect Twelve Data's 8 req/min free tier.
   cryptoRefreshMs: parseInt(process.env.CRYPTO_REFRESH_MS || "30000", 10),
+  // Order-matching engine (OMS). How often the background loop scans resting
+  // PENDING orders and evaluates triggers against the warm quote cache.
+  orderEngineIntervalMs: parseInt(process.env.ORDER_ENGINE_INTERVAL_MS || "5000", 10),
+  // When true, non-crypto (equity/ETF) resting orders only evaluate during the
+  // simplified UTC equity session; crypto always evaluates 24/7. Set to false
+  // to evaluate equities around the clock (e.g. for testing).
+  orderEngineMarketHoursOnly: (process.env.ORDER_ENGINE_MARKET_HOURS_ONLY || "true") === "true",
   // How long real historical series are cached before refetching.
   historyCacheMs: parseInt(process.env.HISTORY_CACHE_MS || "3600000", 10),
   // CORS (H3). Allowed browser origin(s) for cross-origin API calls. In the
