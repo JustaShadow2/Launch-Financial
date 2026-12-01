@@ -2,8 +2,64 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAccounts } from "../hooks/useAccounts";
 import { api, getToken } from "../api/client";
-import type { RealizedPnlReport } from "../api/types";
+import type { Position, RealizedPnlReport } from "../api/types";
+import { FundamentalSignals } from "../components/FundamentalSignals";
+import { useFundamentals } from "../hooks/useFundamentals";
 import { formatMoney, formatPercent, formatPrice, formatQty, gainClass } from "../lib/format";
+
+// A single holdings row with an on-demand fundamentals disclosure. Collapsed by
+// default; fundamentals are fetched (via the cached hook) only once expanded.
+function HoldingRow({ p, onOpen }: { p: Position; onOpen: () => void }) {
+  const [expanded, setExpanded] = useState(false);
+  const { fundamentals, analysts, loading } = useFundamentals(p.symbol, expanded);
+  return (
+    <>
+      <tr className="clickable" onClick={onOpen}>
+        <td style={{ paddingRight: 0 }}>
+          <button
+            className="fund-toggle"
+            aria-expanded={expanded}
+            aria-label={expanded ? `Hide ${p.symbol} fundamentals` : `Show ${p.symbol} fundamentals`}
+            onClick={(e) => {
+              e.stopPropagation();
+              setExpanded((v) => !v);
+            }}
+          >
+            {expanded ? "▾" : "▸"}
+          </button>
+        </td>
+        <td>
+          <div style={{ fontWeight: 600 }}>{p.symbol}</div>
+          <div className="muted" style={{ fontSize: 13 }}>
+            {p.name}
+          </div>
+        </td>
+        <td>{formatQty(p.quantity)}</td>
+        <td>{formatPrice(p.avgCost)}</td>
+        <td>{formatPrice(p.currentPrice)}</td>
+        <td style={{ fontWeight: 600 }}>{formatMoney(p.marketValue)}</td>
+        <td className={gainClass(p.unrealizedPL)}>
+          {formatMoney(p.unrealizedPL, { sign: true })}
+          <div style={{ fontSize: 13 }}>{formatPercent(p.unrealizedPLPercent)}</div>
+        </td>
+      </tr>
+      {expanded && (
+        <tr>
+          <td colSpan={7} style={{ paddingTop: 0 }}>
+            <div className="fund-disclosure">
+              <FundamentalSignals
+                fundamentals={fundamentals}
+                analysts={analysts}
+                price={p.currentPrice}
+                loading={loading}
+              />
+            </div>
+          </td>
+        </tr>
+      )}
+    </>
+  );
+}
 
 export default function PortfolioPage() {
   const { accounts, loading } = useAccounts();
@@ -144,6 +200,7 @@ export default function PortfolioPage() {
           <table>
             <thead>
               <tr>
+                <th style={{ width: 44 }}></th>
                 <th>Symbol</th>
                 <th>Qty</th>
                 <th>Avg cost</th>
@@ -154,26 +211,11 @@ export default function PortfolioPage() {
             </thead>
             <tbody>
               {active.positions.map((p) => (
-                <tr
+                <HoldingRow
                   key={p.symbol}
-                  className="clickable"
-                  onClick={() => navigate(`/asset/${p.symbol}`)}
-                >
-                  <td>
-                    <div style={{ fontWeight: 600 }}>{p.symbol}</div>
-                    <div className="muted" style={{ fontSize: 13 }}>
-                      {p.name}
-                    </div>
-                  </td>
-                  <td>{formatQty(p.quantity)}</td>
-                  <td>{formatPrice(p.avgCost)}</td>
-                  <td>{formatPrice(p.currentPrice)}</td>
-                  <td style={{ fontWeight: 600 }}>{formatMoney(p.marketValue)}</td>
-                  <td className={gainClass(p.unrealizedPL)}>
-                    {formatMoney(p.unrealizedPL, { sign: true })}
-                    <div style={{ fontSize: 13 }}>{formatPercent(p.unrealizedPLPercent)}</div>
-                  </td>
-                </tr>
+                  p={p}
+                  onOpen={() => navigate(`/asset/${p.symbol}`)}
+                />
               ))}
             </tbody>
           </table>

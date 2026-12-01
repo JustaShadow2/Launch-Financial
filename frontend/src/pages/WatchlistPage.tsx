@@ -2,7 +2,75 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../api/client";
 import { Quote } from "../api/types";
+import { FundamentalSignals } from "../components/FundamentalSignals";
+import { useFundamentals } from "../hooks/useFundamentals";
 import { formatPercent, formatPrice, gainClass } from "../lib/format";
+
+// A watchlist row with an on-demand fundamentals disclosure. Fundamentals are
+// fetched (via the cached hook) only once the row is expanded.
+function WatchRow({
+  q,
+  onOpen,
+  onRemove,
+}: {
+  q: Quote;
+  onOpen: () => void;
+  onRemove: (e: React.MouseEvent) => void;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const { fundamentals, analysts, loading } = useFundamentals(q.symbol, expanded);
+  return (
+    <>
+      <tr className="clickable" onClick={onOpen}>
+        <td style={{ paddingRight: 0 }}>
+          <button
+            className="star-btn on"
+            aria-label="Remove from watchlist"
+            title="Remove from watchlist"
+            onClick={onRemove}
+          >
+            ★
+          </button>
+        </td>
+        <td style={{ paddingRight: 0 }}>
+          <button
+            className="fund-toggle"
+            aria-expanded={expanded}
+            aria-label={expanded ? `Hide ${q.symbol} fundamentals` : `Show ${q.symbol} fundamentals`}
+            onClick={(e) => {
+              e.stopPropagation();
+              setExpanded((v) => !v);
+            }}
+          >
+            {expanded ? "▾" : "▸"}
+          </button>
+        </td>
+        <td>
+          <div style={{ fontWeight: 600 }}>{q.symbol}</div>
+          <div className="muted" style={{ fontSize: 13 }}>
+            {q.name}
+          </div>
+        </td>
+        <td>{formatPrice(q.price)}</td>
+        <td className={gainClass(q.change)}>{formatPercent(q.changePercent)}</td>
+      </tr>
+      {expanded && (
+        <tr>
+          <td colSpan={5} style={{ paddingTop: 0 }}>
+            <div className="fund-disclosure">
+              <FundamentalSignals
+                fundamentals={fundamentals}
+                analysts={analysts}
+                price={q.price}
+                loading={loading}
+              />
+            </div>
+          </td>
+        </tr>
+      )}
+    </>
+  );
+}
 
 export default function WatchlistPage() {
   const [items, setItems] = useState<Quote[]>([]);
@@ -49,6 +117,7 @@ export default function WatchlistPage() {
             <thead>
               <tr>
                 <th style={{ width: 44 }}></th>
+                <th style={{ width: 44 }}></th>
                 <th>Symbol</th>
                 <th>Price</th>
                 <th>Today</th>
@@ -56,26 +125,12 @@ export default function WatchlistPage() {
             </thead>
             <tbody>
               {items.map((q) => (
-                <tr key={q.symbol} className="clickable" onClick={() => navigate(`/asset/${q.symbol}`)}>
-                  <td style={{ paddingRight: 0 }}>
-                    <button
-                      className="star-btn on"
-                      aria-label="Remove from watchlist"
-                      title="Remove from watchlist"
-                      onClick={(e) => remove(q.symbol, e)}
-                    >
-                      ★
-                    </button>
-                  </td>
-                  <td>
-                    <div style={{ fontWeight: 600 }}>{q.symbol}</div>
-                    <div className="muted" style={{ fontSize: 13 }}>
-                      {q.name}
-                    </div>
-                  </td>
-                  <td>{formatPrice(q.price)}</td>
-                  <td className={gainClass(q.change)}>{formatPercent(q.changePercent)}</td>
-                </tr>
+                <WatchRow
+                  key={q.symbol}
+                  q={q}
+                  onOpen={() => navigate(`/asset/${q.symbol}`)}
+                  onRemove={(e) => remove(q.symbol, e)}
+                />
               ))}
             </tbody>
           </table>

@@ -17,7 +17,8 @@ import {
   ProfilePanel,
 } from "../components/FundamentalsPanel";
 import { TradeTicket } from "../components/TradeTicket";
-import { formatPercent, formatPrice, gainClass } from "../lib/format";
+import { useFundamentals } from "../hooks/useFundamentals";
+import { formatMoney, formatPercent, formatPrice, gainClass } from "../lib/format";
 
 const RANGES = ["1W", "1M", "3M", "6M", "1Y"] as const;
 
@@ -26,6 +27,9 @@ type Tab = (typeof TABS)[number];
 
 export default function AssetPage() {
   const { symbol = "" } = useParams();
+  // Eager single-symbol fundamentals fetch for the Overview inline strip. One
+  // cached/deduped request per symbol; renders nothing while unconfigured.
+  const overview = useFundamentals(symbol, true);
   const [quote, setQuote] = useState<Quote | null>(null);
   const [candles, setCandles] = useState<Candle[]>([]);
   const [range, setRange] = useState<(typeof RANGES)[number]>("1M");
@@ -135,6 +139,24 @@ export default function AssetPage() {
 
   const positive = quote.change >= 0;
 
+  // Compact Overview fundamentals strip. Each stat renders only when non-null;
+  // the whole strip renders nothing when every value is null (e.g. Eulerpool
+  // unconfigured). Upside/downside is computed only when both the analyst
+  // target and quote.price exist.
+  const pe = overview.fundamentals?.metrics.peRatio ?? null;
+  const marketCap = overview.profile?.marketCap ?? null;
+  const divYield = overview.fundamentals?.metrics.dividendYield ?? null;
+  const consensus = overview.analysts?.grades.consensus ?? null;
+  const target = overview.analysts?.priceTarget.target ?? null;
+  const upside =
+    target !== null && quote.price > 0 ? ((target - quote.price) / quote.price) * 100 : null;
+  const hasFundamentals =
+    pe !== null ||
+    marketCap !== null ||
+    divYield !== null ||
+    consensus !== null ||
+    target !== null;
+
   return (
     <div>
       <div className="row spread">
@@ -174,6 +196,38 @@ export default function AssetPage() {
             <div className={gainClass(quote.change)} style={{ fontWeight: 600, marginTop: 4 }}>
               {formatPrice(quote.change)} ({formatPercent(quote.changePercent)}) today
             </div>
+            {hasFundamentals && (
+              <div className="fund-inline" style={{ marginTop: 12 }}>
+                {pe !== null && (
+                  <span className="fund-badge">
+                    P/E <strong>{pe.toFixed(2)}</strong>
+                  </span>
+                )}
+                {marketCap !== null && (
+                  <span className="fund-badge">
+                    Mkt cap <strong>{formatMoney(marketCap)}</strong>
+                  </span>
+                )}
+                {divYield !== null && (
+                  <span className="fund-badge">
+                    Div yield <strong>{formatPercent(divYield, false)}</strong>
+                  </span>
+                )}
+                {consensus !== null && (
+                  <span className="fund-badge">
+                    Consensus <strong>{consensus}</strong>
+                  </span>
+                )}
+                {target !== null && (
+                  <span className="fund-badge">
+                    Target <strong>{formatPrice(target)}</strong>
+                    {upside !== null && (
+                      <span className={gainClass(upside)}>({formatPercent(upside)})</span>
+                    )}
+                  </span>
+                )}
+              </div>
+            )}
             {candles.length > 1 && (
               <div style={{ marginTop: 16 }}>
                 <PriceChart candles={candles} positive={positive} height={260} />

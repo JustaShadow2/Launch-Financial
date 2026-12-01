@@ -2615,3 +2615,18 @@ a:focus-visible,
   background: var(--surface-2);
   border: 1px solid var(--border);
 }
+
+/* Per-row expand/collapse control for the fundamentals disclosure. */
+.fund-toggle {
+  background: transparent;
+  border: none;
+  color: var(--text-dim);
+  font-size: 14px;
+  line-height: 1;
+  padding: 4px 8px;
+  border-radius: var(--radius-xs);
+  transition: color 0.12s ease;
+}
+.fund-toggle:hover {
+  color: var(--text);
+}

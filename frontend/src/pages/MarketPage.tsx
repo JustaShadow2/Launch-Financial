@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api/client";
 import { Quote, SymbolInfo } from "../api/types";
+import { FundamentalSignals } from "../components/FundamentalSignals";
+import { useFundamentals } from "../hooks/useFundamentals";
 import { formatPercent, formatPrice, gainClass } from "../lib/format";
 
 interface PopularGroup {
@@ -14,6 +16,79 @@ const CATEGORY_LABELS: Record<string, string> = {
   ETF: "Popular ETFs",
   CRYPTO: "Popular crypto",
 };
+
+// A market quote row with an on-demand fundamentals disclosure. Fundamentals
+// are fetched (via the cached hook) only once the row is expanded.
+function QuoteRow({
+  q,
+  onOpen,
+  watched,
+  onToggleWatch,
+}: {
+  q: Quote;
+  onOpen: (symbol: string) => void;
+  watched: boolean;
+  onToggleWatch: (symbol: string) => void;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const { fundamentals, analysts, loading } = useFundamentals(q.symbol, expanded);
+  return (
+    <>
+      <tr className="clickable" onClick={() => onOpen(q.symbol)}>
+        <td style={{ paddingRight: 0 }}>
+          <button
+            className={`star-btn ${watched ? "on" : ""}`}
+            aria-label={watched ? "Remove from watchlist" : "Add to watchlist"}
+            title={watched ? "Remove from watchlist" : "Add to watchlist"}
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleWatch(q.symbol);
+            }}
+          >
+            {watched ? "★" : "☆"}
+          </button>
+        </td>
+        <td style={{ paddingRight: 0 }}>
+          <button
+            className="fund-toggle"
+            aria-expanded={expanded}
+            aria-label={expanded ? `Hide ${q.symbol} fundamentals` : `Show ${q.symbol} fundamentals`}
+            onClick={(e) => {
+              e.stopPropagation();
+              setExpanded((v) => !v);
+            }}
+          >
+            {expanded ? "▾" : "▸"}
+          </button>
+        </td>
+        <td>
+          <div style={{ fontWeight: 600 }}>{q.symbol}</div>
+          <div className="muted" style={{ fontSize: 13 }}>
+            {q.name}
+          </div>
+        </td>
+        <td>{formatPrice(q.price)}</td>
+        <td className={gainClass(q.change)}>
+          {formatPrice(q.change)} ({formatPercent(q.changePercent)})
+        </td>
+      </tr>
+      {expanded && (
+        <tr>
+          <td colSpan={5} style={{ paddingTop: 0 }}>
+            <div className="fund-disclosure">
+              <FundamentalSignals
+                fundamentals={fundamentals}
+                analysts={analysts}
+                price={q.price}
+                loading={loading}
+              />
+            </div>
+          </td>
+        </tr>
+      )}
+    </>
+  );
+}
 
 function QuoteTable({
   quotes,
@@ -32,42 +107,22 @@ function QuoteTable({
         <thead>
           <tr>
             <th style={{ width: 44 }}></th>
+            <th style={{ width: 44 }}></th>
             <th>Symbol</th>
             <th>Price</th>
             <th>Today</th>
           </tr>
         </thead>
         <tbody>
-          {quotes.map((q) => {
-            const watched = isWatched(q.symbol);
-            return (
-              <tr key={q.symbol} className="clickable" onClick={() => onOpen(q.symbol)}>
-                <td style={{ paddingRight: 0 }}>
-                  <button
-                    className={`star-btn ${watched ? "on" : ""}`}
-                    aria-label={watched ? "Remove from watchlist" : "Add to watchlist"}
-                    title={watched ? "Remove from watchlist" : "Add to watchlist"}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onToggleWatch(q.symbol);
-                    }}
-                  >
-                    {watched ? "★" : "☆"}
-                  </button>
-                </td>
-                <td>
-                  <div style={{ fontWeight: 600 }}>{q.symbol}</div>
-                  <div className="muted" style={{ fontSize: 13 }}>
-                    {q.name}
-                  </div>
-                </td>
-                <td>{formatPrice(q.price)}</td>
-                <td className={gainClass(q.change)}>
-                  {formatPrice(q.change)} ({formatPercent(q.changePercent)})
-                </td>
-              </tr>
-            );
-          })}
+          {quotes.map((q) => (
+            <QuoteRow
+              key={q.symbol}
+              q={q}
+              onOpen={onOpen}
+              watched={isWatched(q.symbol)}
+              onToggleWatch={onToggleWatch}
+            />
+          ))}
         </tbody>
       </table>
     </div>
