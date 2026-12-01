@@ -5,6 +5,9 @@ import path from "path";
 import fs from "fs";
 import { config } from "./lib/config";
 import { validateEnv } from "./lib/validateEnv";
+import { logger } from "./lib/logger";
+import { requestLogger } from "./middleware/requestLogger";
+import { healthHandler } from "./routes/health";
 import { authRouter } from "./routes/auth";
 import { accountsRouter } from "./routes/accounts";
 import { marketRouter } from "./routes/market";
@@ -83,12 +86,14 @@ app.use(
 
 app.use(express.json());
 
+// One structured log line per HTTP request (with a request id). Mounted before
+// the routers so it captures every API call; it never alters the response.
+app.use(requestLogger);
+
 // H2: loose global limiter across the whole API surface.
 app.use("/api", globalLimiter);
 
-app.get("/api/health", (_req, res) => {
-  res.json({ status: "ok", service: "launch-financial-api", time: new Date().toISOString() });
-});
+app.get("/api/health", healthHandler);
 
 // Strict limiter on the auth-sensitive endpoints (login, register,
 // forgot-password) layered in front of the auth router.
@@ -116,7 +121,7 @@ if (staticDir && fs.existsSync(path.join(staticDir, "index.html"))) {
     if (req.path.startsWith("/api/")) return next();
     res.sendFile(path.join(staticDir, "index.html"));
   });
-  console.log(`[web] Serving frontend from ${staticDir}`);
+  logger.info("[web] Serving frontend from static dir", { staticDir });
 }
 
 // 404 (API routes and, in dev, everything)
@@ -132,14 +137,14 @@ app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
   const e = err as Error & { status?: number };
   const status = e.status || 500;
   if (status >= 500) {
-    console.error(e);
+    logger.error("unhandled error", { err: e, status });
     return res.status(status).json({ error: "Internal server error" });
   }
   res.status(status).json({ error: e.message || "Request failed" });
 });
 
 app.listen(config.port, () => {
-  console.log(`API listening on http://localhost:${config.port}`);
+  logger.info("API listening", { port: config.port });
   // Begin refreshing real quotes in the background (no-op without an API key).
   startQuoteCache();
   // Start the OMS order-matching engine, which reuses the warm quote cache to

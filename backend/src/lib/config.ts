@@ -61,4 +61,7 @@ export const config = {
   // from Groq's /models endpoint at runtime (recommended — model IDs get
   // deprecated over time). Set this only to pin a specific model.
   groqModel: process.env.GROQ_MODEL || "",
+  // Logger threshold (observability). Accepts error|warn|info; messages below
+  // the threshold are dropped. Defaults to info.
+  logLevel: process.env.LOG_LEVEL || "info",
 };

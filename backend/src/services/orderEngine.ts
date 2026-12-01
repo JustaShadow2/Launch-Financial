@@ -3,6 +3,7 @@ import { config } from "../lib/config";
 import { getPrice } from "./marketData";
 import { evaluateTrigger, fillOrder, expireDayOrders, OrderSide, OrderType } from "./orders";
 import { isCryptoSymbol, normalizeSymbol } from "./symbols";
+import { logger } from "../lib/logger";
 
 /**
  * Background order-matching engine (OMS).
@@ -52,6 +53,11 @@ let running = false;
 // expire once per day boundary.
 let lastExpiredDay: string | null = null;
 
+/** Cheap readiness getter for the /api/health probe. */
+export function isOrderEngineRunning(): boolean {
+  return started;
+}
+
 /**
  * Simplified UTC equity-market-hours heuristic.
  *
@@ -78,7 +84,7 @@ async function tick(): Promise<void> {
   // Re-entrancy guard: if the previous tick is still running when the interval
   // fires, skip this one. Set/cleared in try/finally so it always resets.
   if (running) {
-    console.debug("[oms] tick still running — skipping this interval");
+    logger.info("[oms] tick still running — skipping this interval");
     return;
   }
   running = true;
@@ -95,7 +101,7 @@ async function tick(): Promise<void> {
         try {
           await expireDayOrders(now);
         } catch (e) {
-          console.error("[oms] DAY-order expiry failed", e);
+          logger.error("[oms] DAY-order expiry failed", { err: e });
         }
         // Mark it done regardless so a failing expiry doesn't retry every tick;
         // it retries on the next UTC day.
@@ -131,7 +137,7 @@ async function tick(): Promise<void> {
       try {
         price = await getPrice(symbol);
       } catch (e) {
-        console.error(`[oms] price fetch failed for ${symbol} — skipping its orders`, e);
+        logger.error("[oms] price fetch failed — skipping its orders", { symbol, err: e });
         continue;
       }
 
@@ -172,7 +178,7 @@ async function tick(): Promise<void> {
             });
           }
         } catch (e) {
-          console.error(`[oms] evaluation failed for order ${order.id} (${symbol})`, e);
+          logger.error("[oms] evaluation failed for order", { orderId: order.id, symbol, err: e });
         }
       }
     }
@@ -185,10 +191,10 @@ export function startOrderEngine(): void {
   if (started) return;
   started = true;
 
-  console.log(
-    `[oms] Order engine started — scanning resting orders every ${config.orderEngineIntervalMs}ms` +
-      (config.orderEngineMarketHoursOnly ? " (equities gated to UTC market hours)" : "")
-  );
+  logger.info("[oms] Order engine started — scanning resting orders on an interval", {
+    intervalMs: config.orderEngineIntervalMs,
+    marketHoursOnly: config.orderEngineMarketHoursOnly,
+  });
 
   // Kick an initial tick, then run on the interval.
   void tick();

@@ -4,6 +4,7 @@ import { prisma } from "../lib/prisma";
 import { getAccountSummary, getNetWorth } from "./portfolio";
 import { getCandidateModels, isModelError } from "./groqModels";
 import { COURSES } from "../data/learningContent";
+import { logger } from "../lib/logger";
 
 /**
  * "Coach" — a learning chatbot powered by Groq (same GROQ_API_KEY setup as the
@@ -301,7 +302,7 @@ export async function coachReply(userId: string, messages: ChatMessage[]): Promi
         try {
           await persistExchange(userId, latestUser.content, reply);
         } catch (persistErr) {
-          console.warn("[coach] Failed to persist chat history:", persistErr);
+          logger.warn("[coach] Failed to persist chat history", { err: persistErr });
         }
       }
 
@@ -311,7 +312,7 @@ export async function coachReply(userId: string, messages: ChatMessage[]): Promi
       // If it's a model-availability problem, try the next candidate.
       // Any other error (auth, rate limit, network) is fatal — stop.
       if (isModelError(err)) {
-        console.warn(`[coach] Model "${model}" unavailable, trying next candidate…`);
+        logger.warn("[coach] Model unavailable, trying next candidate", { model });
         continue;
       }
       break;

@@ -1,4 +1,5 @@
 import { config } from "../lib/config";
+import { logger } from "../lib/logger";
 
 /**
  * Minimal email sender for transactional messages (password-reset OTP).
@@ -31,12 +32,12 @@ async function sendViaResend({ to, subject, html, text }: SendArgs): Promise<boo
     });
     if (!res.ok) {
       const body = await res.text();
-      console.error(`[email] Resend send failed (${res.status}): ${body}`);
+      logger.error("[email] Resend send failed", { status: res.status, body });
       return false;
     }
     return true;
   } catch (e) {
-    console.error("[email] Resend request error:", e);
+    logger.error("[email] Resend request error", { err: e });
     return false;
   }
 }
@@ -57,9 +58,11 @@ export async function sendPasswordResetCode(to: string, code: string): Promise<b
 
   if (!emailConfigured()) {
     // Dev fallback: make the code visible in server logs.
-    console.log(
-      `[email:DEV] No RESEND_API_KEY set. Password reset code for ${to}: ${code} (expires in 10 min)`
-    );
+    logger.info("[email:DEV] No RESEND_API_KEY set — logging password reset code", {
+      to,
+      code,
+      expiresInMin: 10,
+    });
     return true;
   }
 

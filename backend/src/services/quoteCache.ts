@@ -9,6 +9,7 @@ import {
   isConfigured as eulerpoolReady,
 } from "./eulerpool";
 import { runChain } from "./providerChain";
+import { logger } from "../lib/logger";
 
 /**
  * In-memory cache of real quotes, kept warm ONLY for symbols on users'
@@ -36,6 +37,11 @@ const cache = new Map<string, CachedQuote>();
 const warmSet = new Set<string>();
 
 let started = false;
+
+/** Cheap readiness getter for the /api/health probe. */
+export function isQuoteCacheRunning(): boolean {
+  return started;
+}
 
 export function getRealPrice(symbol: string): number | null {
   return cache.get(normalizeSymbol(symbol))?.price ?? null;
@@ -154,17 +160,15 @@ export function startQuoteCache(): void {
   if (eulerpoolReady()) sources.push("Eulerpool (fallback quotes + fundamentals)");
 
   if (sources.length === 0) {
-    console.log(
+    logger.warn(
       "[market] No market-data API keys set — quotes will be unavailable until a key is configured."
     );
     return;
   }
 
-  console.log(
-    `[market] Dynamic search-only mode. Real data via ${sources.join(
-      " + "
-    )}. Warm cache tracks watchlist symbols only.`
-  );
+  logger.info("[market] Dynamic search-only mode — warm cache tracks watchlist symbols only.", {
+    sources,
+  });
 
   void refreshAll();
   setInterval(() => void refreshAll(), config.quoteRefreshMs);
