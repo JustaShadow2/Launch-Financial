@@ -171,20 +171,40 @@ model Transaction {
   @@index([accountId])
 }
 
-// Order record (market orders execute immediately in simulation).
+// Order record. Market orders execute immediately in simulation; the other
+// types rest as PENDING and are matched by the OMS engine against warm quotes.
 model Order {
   id           String    @id @default(cuid())
   accountId    String
   account      Account   @relation(fields: [accountId], references: [id], onDelete: Cascade)
   symbol       String
   side         String    // BUY, SELL
-  type         String    // MARKET
+  type         String    // MARKET | LIMIT | STOP | STOP_LIMIT | TRAILING_STOP
   quantity     Float
-  status       String    // FILLED, REJECTED
+  status       String    // PENDING | FILLED | CANCELLED | REJECTED | EXPIRED
   filledPrice  Float?
+
+  // Order-lifecycle parameters. All nullable so existing MARKET rows are
+  // untouched; the engine reads these when matching resting orders.
+  limitPrice     Float?    // limit price for LIMIT / STOP_LIMIT orders
+  stopPrice      Float?    // trigger price for STOP / STOP_LIMIT orders
+  trailAmount    Float?    // absolute trail distance for TRAILING_STOP
+  trailPercent   Float?    // percentage trail distance for TRAILING_STOP
+  trailWaterMark Float?    // high/low-water mark used to compute the dynamic trailing trigger
+  rejectReason   String?   // populated when status becomes REJECTED
+  filledAt       DateTime? // when the order reached FILLED
+  cancelledAt    DateTime? // when the order reached CANCELLED
+  expiredAt      DateTime? // when the order reached EXPIRED
+
+  // DAY expires end of UTC trading day; GTC rests until filled/cancelled.
+  timeInForce  String    @default("DAY") // DAY | GTC
   createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
 
   @@index([accountId])
+  // Indexes for the engine's PENDING scan.
+  @@index([status])
+  @@index([status, symbol])
 }
 
 model WatchlistItem {
