@@ -2547,3 +2547,71 @@ select:focus {
     font-size: 13px;
   }
 }
+
+/* ── FEAT-001: shared fundamentals infrastructure ──────────────────────────── */
+
+/* Visible keyboard-focus ring for interactive elements, consistent with the
+   input:focus treatment above. */
+button:focus-visible,
+a:focus-visible,
+[role="button"]:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(50, 210, 150, 0.18);
+}
+
+/* Compact inline error/retry affordance (see components/LoadError.tsx).
+   Distinct from the .empty "not available" state: it signals a real failure. */
+.load-error {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 107, 107, 0.1);
+  border: 1px solid var(--loss);
+  color: var(--loss);
+  font-size: 13px;
+}
+.load-error .btn {
+  margin-left: auto;
+}
+
+/* Inline fundamentals strip rendered alongside a quote/row: a run of small
+   label·value chips. */
+.fund-inline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  align-items: center;
+}
+
+/* A single compact metric badge inside .fund-inline (e.g. "P/E 24.1"). */
+.fund-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: var(--radius-xs);
+  background: var(--surface-2);
+  color: var(--text-dim);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.fund-badge.gain {
+  color: var(--gain);
+}
+.fund-badge.loss {
+  color: var(--loss);
+}
+.fund-badge.flat {
+  color: var(--text-dim);
+}
+
+/* Expandable disclosure block that FEAT-002/003 open beneath a row. */
+.fund-disclosure {
+  padding: 12px;
+  border-radius: var(--radius-xs);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
