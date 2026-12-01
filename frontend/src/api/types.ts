@@ -214,6 +214,30 @@ export interface AnalystData {
   grades: AnalystGrades;
 }
 
+// ── Realized P&L reports (mirror backend realizedPnl.ts) ─────────────────────
+
+export interface RealizedEvent {
+  symbol: string;
+  date: string;
+  quantity: number;
+  proceeds: number;
+  costBasis: number;
+  realizedPL: number;
+  realizedPLPercent: number;
+  accountId: string;
+}
+
+export interface RealizedPnlReport {
+  method: string;
+  totalRealizedPL: number;
+  byYear: Record<string, { realizedPL: number; proceeds: number; costBasis: number }>;
+  bySymbol: Record<
+    string,
+    { realizedPL: number; proceeds: number; costBasis: number; quantity: number }
+  >;
+  events: RealizedEvent[];
+}
+
 // ── Learning ────────────────────────────────────────────────────────────────
 
 export type LessonStatus = "completed" | "current" | "locked";
