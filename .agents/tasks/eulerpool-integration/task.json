@@ -1,0 +1,7 @@
+{
+  "task_id": "task-eulerpool-integration",
+  "task_description": "Add Eulerpool as a third market-data provider to the Launch Financial app (Node/TS/Express backend + React/TS/Vite frontend), with a defensive thin client, a provider-chain with reactive 429 failover across Finnhub/TwelveData/Eulerpool, four new Eulerpool-only capability endpoints (profile, fundamentals, dividends, analysts), and frontend AssetPage sections surfacing them. All free-tier; existing Quote/Candle/SymbolMetaInfo contracts and routes must stay intact; Eulerpool field names are unverified and must be tagged // VERIFY: and fail safe to null.",
+  "status": "pending",
+  "feature_order": ["FEAT-001", "FEAT-002", "FEAT-003"],
+  "blocked_reason": null
+}

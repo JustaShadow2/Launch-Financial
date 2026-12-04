@@ -1,0 +1,7 @@
+{
+  "task_id": "task-improve-fundamentals-ux",
+  "task_description": "Frontend-only improvements to the Launch Financial app: (A) surface the already-integrated Eulerpool fundamentals data inline on AssetPage and via an expandable per-row disclosure on Portfolio/Watchlist/Market rows, and (B) fix UX/a11y weaknesses — replace silent fetch failures on primary data loads with inline error+retry affordances, and make non-button click targets keyboard-operable with a visible focus style. All fundamentals surfaces must degrade gracefully (render nothing / a subtle fallback) while Eulerpool is unconfigured, and must not introduce an N+1 provider burst. No Prisma schema changes, no backend API contract changes; keep the 70 backend tests green.",
+  "status": "pending",
+  "feature_order": ["FEAT-001", "FEAT-002", "FEAT-003"],
+  "blocked_reason": null
+}

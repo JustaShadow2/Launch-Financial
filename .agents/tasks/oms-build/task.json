@@ -1,0 +1,7 @@
+{
+  "task_id": "task-oms-build",
+  "task_description": "Build a full order-management system for the Launch Financial simulated-investing app: real order types (MARKET, LIMIT, STOP, STOP_LIMIT, TRAILING_STOP) with a PENDING->FILLED/CANCELLED/REJECTED/EXPIRED lifecycle, an additive Prisma migration, an order service + pure trigger-evaluation state machine reusing trading.ts's hardened transactional fill path, a background execution engine started from index.ts, OMS API endpoints, and the React order-ticket + open-orders UI. Additive and backward-compatible: existing market buy/sell behavior, the /api/trade/buy|sell|orders contracts, and existing Order rows must all stay intact.",
+  "status": "pending",
+  "feature_order": ["FEAT-001", "FEAT-002", "FEAT-003", "FEAT-004", "FEAT-005"],
+  "blocked_reason": null
+}

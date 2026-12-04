@@ -19,6 +19,7 @@ import { reportsRouter } from "./routes/reports";
 import { startQuoteCache } from "./services/quoteCache";
 import { startOrderEngine } from "./services/orderEngine";
 import { globalLimiter, authLimiter } from "./middleware/rateLimit";
+import { corsOriginAllowed } from "./lib/cors";
 
 // H1: fail fast on an insecure/missing production environment before we bind.
 validateEnv();
@@ -75,11 +76,11 @@ const allowedOrigins = isProd ? configuredOrigins : [...configuredOrigins, "http
 app.use(
   cors({
     origin(origin, callback) {
-      // Same-origin / non-browser requests (curl, server-to-server) send no
-      // Origin header — always allow those.
-      if (!origin) return callback(null, true);
-      if (allowedOrigins.includes(origin)) return callback(null, true);
-      return callback(new Error("Not allowed by CORS"));
+      // Delegate to the pure decision helper, which NEVER throws: a disallowed
+      // origin is a clean denial (false -> no CORS headers, browser blocks it),
+      // not an Error (which would surface as an unhandled 500). See lib/cors.ts
+      // for the same-origin production fallback behaviour.
+      callback(null, corsOriginAllowed(origin, allowedOrigins, isProd));
     },
   })
 );

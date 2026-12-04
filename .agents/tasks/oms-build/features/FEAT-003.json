@@ -1,0 +1,29 @@
+{
+  "id": "FEAT-003",
+  "type": "feat",
+  "description": "Background execution engine in backend/src/services/orderEngine.ts, started from index.ts, mirroring quoteCache's start-a-loop pattern. Depends on FEAT-002 (evaluateTrigger, fillOrder, expireDayOrders). Reuses the warm quote cache and batches one quote per unique symbol per tick to stay inside free provider tiers. Resilient: per-order try/catch, a re-entrancy guard so ticks never overlap, and a simple documented UTC market-hours heuristic gating equity evaluation + DAY expiry (crypto evaluates 24/7).",
+  "status": "completed",
+  "steps": [
+    "Add to the config object in backend/src/lib/config.ts: `orderEngineIntervalMs: parseInt(process.env.ORDER_ENGINE_INTERVAL_MS || '5000', 10)` and a market-hours toggle `orderEngineMarketHoursOnly: (process.env.ORDER_ENGINE_MARKET_HOURS_ONLY || 'true') === 'true'` (when true, non-crypto resting orders only evaluate during the simplified equity session).",
+    "Create backend/src/services/orderEngine.ts. Export `startOrderEngine()` guarded by a module-level `started` flag (like quoteCache.startQuoteCache). Log a one-line startup message. Kick an initial tick then `setInterval(tick, config.orderEngineIntervalMs)`.",
+    "Implement a re-entrancy guard: a module-level `running` boolean; if a tick is still running when the interval fires, skip (log at debug). Set it in a try/finally so it always clears.",
+    "Implement `tick()`: load PENDING orders via prisma.order.findMany({where:{status:'PENDING'}}); group by normalized symbol; for each UNIQUE symbol fetch one price via getQuote/getPrice from ./marketData (reuse the warm cache — do NOT fetch per order); then for each order call evaluateTrigger(order, price) inside its own try/catch so one bad symbol or provider error cannot halt the loop; if fill -> await fillOrder(order, fillPrice); else if newWaterMark changed -> prisma.order.update trailWaterMark. Wrap each unique-symbol price fetch in try/catch too (skip that symbol's orders on failure, log and continue).",
+    "Implement a simple documented UTC market-hours helper, e.g. isEquityMarketOpen(now): weekday Mon-Fri and ~13:30-20:00 UTC (US cash session), with a clear comment that this is a deliberate simplification (no holiday calendar, no half-days). Crypto symbols (reuse isCryptoSymbol from ./symbols) always evaluate. When config.orderEngineMarketHoursOnly and the market is closed, skip non-crypto order evaluation for the tick.",
+    "Implement DAY-order expiry: track the last processed UTC trading day; when the tick observes that the equity session has ended / the UTC day rolled over, call expireDayOrders(now) once for that boundary. Keep it simple and commented.",
+    "In backend/src/index.ts, import startOrderEngine and call it inside the existing app.listen callback right after startQuoteCache(). Add a comment noting the engine state is per-process/in-memory and fine for the single-instance Render deploy (same caveat as quoteCache)."
+  ],
+  "acceptance_criteria": [
+    "`npm run typecheck --workspace backend` exits 0 and `npm run build --workspace backend` exits 0.",
+    "startOrderEngine is called from index.ts inside app.listen alongside startQuoteCache.",
+    "The tick fetches at most one quote per unique symbol (not per order) and wraps per-order and per-symbol work in try/catch; a re-entrancy guard prevents overlapping ticks.",
+    "ORDER_ENGINE_INTERVAL_MS and the market-hours toggle are read from config with sensible defaults."
+  ],
+  "verification": [
+    "npx prisma generate --schema backend/prisma/schema.prisma",
+    "npm run typecheck --workspace backend",
+    "npm run build --workspace backend",
+    "npm test --workspace backend"
+  ],
+  "blocked_reason": null,
+  "findings": "DONE. New file backend/src/services/orderEngine.ts. Exports: startOrderEngine(): void (idempotent, module-level `started` guard; call once from index.ts app.listen callback right after startQuoteCache()) and isEquityMarketOpen(now: Date): boolean (simplified UTC equity session Mon-Fri 13:30-20:00 UTC, no holidays/half-days/DST). The engine is internal — NO new API routes, NO new DB migration (reuses FEAT-002's Order model + migration). Config (backend/src/lib/config.ts) gained two keys read from env with defaults: orderEngineIntervalMs (env ORDER_ENGINE_INTERVAL_MS, default 5000) and orderEngineMarketHoursOnly (env ORDER_ENGINE_MARKET_HOURS_ONLY, default 'true'; 'false' disables the equity market-hours gate). Engine behavior: each tick loads PENDING orders via prisma.order.findMany({where:{status:'PENDING'}, include:{account:{select:{userId:true}}}}), groups by normalizeSymbol, fetches ONE price per unique symbol via getPrice(symbol) from ./marketData (warm cache reuse — never per order), then per order calls evaluateTrigger -> fillOrder(order, fillPrice) on fill, or persists result.newWaterMark via prisma.order.update({trailWaterMark}) on a TRAILING_STOP ratchet. Re-entrancy guard (module-level `running` bool, try/finally) prevents overlapping ticks; per-symbol and per-order work each wrapped in try/catch. DAY-order expiry: tracks lastExpiredDay (UTC YYYY-MM-DD); when equity session is closed and the day hasn't been expired yet, calls expireDayOrders(now) once per UTC day boundary. Depends on ./orders exports evaluateTrigger, fillOrder, expireDayOrders, OrderSide, OrderType (fillOrder requires order.account.userId, hence the account include). index.ts wires startOrderEngine() inside the existing app.listen callback. Verification: prisma generate + `npm run typecheck --workspace backend` + `npm run build --workspace backend` all exit 0; `npm test --workspace backend` = 49 passed (baseline 19 + FEAT-002's 30; FEAT-003 added no tests per its steps). Committed on branch oms-build."
+}

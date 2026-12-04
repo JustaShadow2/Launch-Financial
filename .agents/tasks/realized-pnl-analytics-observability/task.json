@@ -1,0 +1,7 @@
+{
+  "task_id": "task-realized-pnl-analytics-observability",
+  "task_description": "Add three backend-centric capabilities to the Launch Financial simulated-investing app: (1) realized P&L with tax-lot tracking computed from the Transaction ledger (average default + FIFO), with endpoints, a CSV export, and a Reports section on the Portfolio page; (2) a portfolio analytics view (asset allocation, concentration, day change, equity-curve-vs-benchmark indexed to 100, optional null-safe dividend projection) with a batched endpoint and a new Analytics page; (3) production observability: an in-house JSON logger replacing scattered console.* calls, request-logging middleware, and a real readiness health check (DB SELECT 1, engine/provider status, 200/503). Additive only; keep all 49 existing tests green and no response shapes regressed.",
+  "status": "pending",
+  "feature_order": ["FEAT-001", "FEAT-002", "FEAT-003"],
+  "blocked_reason": null
+}

@@ -1,0 +1,27 @@
+{
+  "id": "FEAT-001",
+  "type": "feat",
+  "description": "Extend the Prisma Order model to support a full order lifecycle and add an additive, deploy-safe migration. Depends on nothing; every later FEAT depends on this. Enum-like columns stay as plain String (as today) so widening the allowed value set is a code-only change; the SQL is ADD COLUMN + CREATE INDEX only. Existing Order rows and already-FILLED MARKET-order semantics are untouched.",
+  "status": "completed",
+  "steps": [
+    "In backend/prisma/schema.prisma, edit `model Order`. Keep all existing fields (id, accountId, account, symbol, side, type, quantity, status, filledPrice, createdAt, @@index([accountId])). Update the `type` comment to list MARKET|LIMIT|STOP|STOP_LIMIT|TRAILING_STOP and the `status` comment to list PENDING|FILLED|CANCELLED|REJECTED|EXPIRED.",
+    "Add nullable fields to Order: `limitPrice Float?`, `stopPrice Float?`, `trailAmount Float?`, `trailPercent Float?`, `trailWaterMark Float?` (high/low-water mark used to compute the dynamic trailing trigger), `rejectReason String?`, `filledAt DateTime?`, `cancelledAt DateTime?`, `expiredAt DateTime?`.",
+    "Add `timeInForce String @default(\"DAY\")` (DAY|GTC; DAY expires end of UTC trading day, GTC rests until filled/cancelled) and `updatedAt DateTime @updatedAt`.",
+    "Add two indexes to Order for the engine's PENDING scan: `@@index([status])` and `@@index([status, symbol])` (keep the existing `@@index([accountId])`).",
+    "Hand-write the migration under a new dir backend/prisma/migrations/<timestamp>_oms_order_lifecycle/migration.sql following the SQL style of backend/prisma/migrations/20260923022319_daily_challenge_log/migration.sql. Use `ALTER TABLE \"Order\" ADD COLUMN \"limitPrice\" DOUBLE PRECISION;` (nullable) for each new nullable Float/String/DateTime column, `ALTER TABLE \"Order\" ADD COLUMN \"timeInForce\" TEXT NOT NULL DEFAULT 'DAY';`, and `ALTER TABLE \"Order\" ADD COLUMN \"updatedAt\" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;` so existing rows backfill. Then `CREATE INDEX \"Order_status_idx\" ON \"Order\"(\"status\");` and `CREATE INDEX \"Order_status_symbol_idx\" ON \"Order\"(\"status\", \"symbol\");`. Use a timestamp lexically later than 20260923022319. Do NOT run prisma migrate (no DB).",
+    "Confirm trading.ts's existing `tx.order.create` calls still typecheck unchanged (new columns are nullable or defaulted, updatedAt is auto-managed, so no code edit is required)."
+  ],
+  "acceptance_criteria": [
+    "`npx prisma generate --schema backend/prisma/schema.prisma` succeeds and the generated Order type includes limitPrice, stopPrice, trailAmount, trailPercent, trailWaterMark, timeInForce, filledAt, cancelledAt, expiredAt, rejectReason, updatedAt.",
+    "A new migration dir exists under backend/prisma/migrations/ whose migration.sql contains only ALTER TABLE ... ADD COLUMN and CREATE INDEX statements (no DROP, no NOT NULL without DEFAULT on a new column).",
+    "`npm run typecheck --workspace backend` exits 0.",
+    "Existing Order columns and the MARKET-order create path in trading.ts are unchanged."
+  ],
+  "verification": [
+    "npx prisma generate --schema backend/prisma/schema.prisma",
+    "npm run typecheck --workspace backend",
+    "grep -L 'DROP' backend/prisma/migrations/*_oms_order_lifecycle/migration.sql"
+  ],
+  "blocked_reason": null,
+  "findings": "DONE. Prisma `model Order` (backend/prisma/schema.prisma) extended with a full order lifecycle; no existing column removed, no code edit needed in trading.ts (new columns are nullable or defaulted, updatedAt is auto-managed).\n\nNew Order fields (all nullable unless noted):\n- limitPrice Float? (LIMIT / STOP_LIMIT limit price)\n- stopPrice Float? (STOP / STOP_LIMIT trigger)\n- trailAmount Float? (absolute trail distance, TRAILING_STOP)\n- trailPercent Float? (percentage trail distance, TRAILING_STOP)\n- trailWaterMark Float? (high/low-water mark to compute dynamic trailing trigger)\n- rejectReason String? (set when status -> REJECTED)\n- filledAt DateTime?, cancelledAt DateTime?, expiredAt DateTime?\n- timeInForce String @default(\"DAY\") (allowed values DAY|GTC; DAY expires end of UTC trading day, GTC rests until filled/cancelled)\n- updatedAt DateTime @updatedAt (auto-managed)\n\n`type` column now documents MARKET|LIMIT|STOP|STOP_LIMIT|TRAILING_STOP; `status` documents PENDING|FILLED|CANCELLED|REJECTED|EXPIRED. Both remain plain String (widening the value set is code-only; no DB enum).\n\nNew indexes on Order for the engine's PENDING scan: @@index([status]) -> \"Order_status_idx\"; @@index([status, symbol]) -> \"Order_status_symbol_idx\". Existing @@index([accountId]) kept.\n\nMigration directory: backend/prisma/migrations/20260924000000_oms_order_lifecycle/migration.sql (timestamp lexically later than 20260923022319). Additive only: 11 ALTER TABLE \"Order\" ADD COLUMN (9 nullable, plus timeInForce TEXT NOT NULL DEFAULT 'DAY' and updatedAt TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP so existing rows backfill) + the two CREATE INDEX statements above. No DROP, no destructive change; safe to `prisma migrate deploy` on a populated DB. Not applied (no live DB).\n\nVerification run on this commit: `npx prisma generate` OK; `npm run typecheck --workspace backend` exit 0; `npm run build --workspace backend` OK; `npm run build --workspace frontend` OK; `npm test --workspace backend` 19/19 green (validateEnv 5, trading 9, portfolio 5); migration.sql contains no DROP.\n\nNo env var names added by this FEAT."
+}

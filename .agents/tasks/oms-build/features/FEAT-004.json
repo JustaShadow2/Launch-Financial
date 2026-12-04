@@ -1,0 +1,26 @@
+{
+  "id": "FEAT-004",
+  "type": "feat",
+  "description": "OMS API endpoints added to backend/src/routes/trade.ts. Depends on FEAT-002 (placeOrder/cancelOrder service functions). Keeps POST /api/trade/buy, /sell, and GET /api/trade/orders (history) unchanged; adds place/list-open/cancel for the full lifecycle, all requireAuth and account-scoped to the user (no IDOR), reusing the existing TradeError-to-status mapping.",
+  "steps": [
+    "In backend/src/routes/trade.ts, add a Zod schema for placing an order: a discriminated union on `type` (MARKET|LIMIT|STOP|STOP_LIMIT|TRAILING_STOP) sharing base fields {accountId, symbol, side: 'BUY'|'SELL', quantity>0, timeInForce: 'DAY'|'GTC' optional default DAY} plus the per-type price fields (limitPrice, stopPrice, trailAmount/trailPercent) matching placeOrder's validation in orders.ts.",
+    "Add `POST /orders`: safeParse -> 400 {error: issues[0].message} on failure; call placeOrder({...parsed, userId: req.userId!}); return the created order (for MARKET, return the fill result shape consistent with /buy|/sell). Map TradeError to res.status(e.status).json({error:e.message}) like the existing /buy handler; rethrow non-TradeError.",
+    "Add `GET /orders/open`: using the same account-scoping as the existing GET /orders (prisma.account.findMany {userId} -> ids), return prisma.order.findMany({where:{accountId:{in:ids}, status:'PENDING'}, orderBy:{createdAt:'desc'}}). Support optional ?accountId= filter like GET /orders.",
+    "Add `POST /orders/:id/cancel`: call cancelOrder(req.params.id, req.userId!) from orders.ts (which enforces owner + PENDING-only and throws TradeError 404/400); return the updated order; map TradeError to its status.",
+    "Leave /buy, /sell, and GET /orders exactly as they are."
+  ],
+  "acceptance_criteria": [
+    "`npm run typecheck --workspace backend` exit 0 and `npm run build --workspace backend` exit 0.",
+    "POST /orders places each order type with per-type validation returning 400 on bad params; GET /orders/open returns only the user's PENDING orders; POST /orders/:id/cancel cancels only the owner's PENDING order (404 for another user's order, 400 if not PENDING).",
+    "Existing /buy, /sell, GET /orders handlers and their response shapes are unchanged; `npm test --workspace backend` stays green."
+  ],
+  "verification": [
+    "npx prisma generate --schema backend/prisma/schema.prisma",
+    "npm run typecheck --workspace backend",
+    "npm run build --workspace backend",
+    "npm test --workspace backend"
+  ],
+  "blocked_reason": null,
+  "status": "completed",
+  "findings": "Added OMS endpoints to backend/src/routes/trade.ts (no new files). All under tradeRouter (mounted at /api/trade), requireAuth, account-scoped by userId.\n\nNew routes:\n- POST /api/trade/orders — body is a discriminated union on `type` (MARKET|LIMIT|STOP|STOP_LIMIT|TRAILING_STOP) with base {accountId:string, symbol:string, side:'BUY'|'SELL', quantity:number>0, timeInForce?:'DAY'|'GTC' default 'DAY'}; per-type: LIMIT{limitPrice>0}, STOP{stopPrice>0}, STOP_LIMIT{stopPrice>0,limitPrice>0}, TRAILING_STOP{exactly one of trailAmount>0 | trailPercent>0}. 400 {error} on validation failure. Calls placeOrder({...parsed, userId}). Response: MARKET -> { ok:true, ...fillResult } (same shape as /buy|/sell); advanced types -> { ok:true, ...order } (the created PENDING Order row).\n- GET /api/trade/orders/open — returns { orders: Order[] } of status PENDING across the user's accounts, orderBy createdAt desc; optional ?accountId= filter (same scoping as GET /orders). Registered after GET /orders; Express exact-path match so no route-ordering conflict.\n- POST /api/trade/orders/:id/cancel — calls cancelOrder(id, userId); returns { ok:true, order }; TradeError 404 (not owner/missing) / 400 (not PENDING) mapped to res.status(e.status).json({error}).\n\nExisting POST /buy, POST /sell, GET /orders left unchanged. TradeError->status mapping reused (rethrow non-TradeError). Imports placeOrder, cancelOrder from ../services/orders (FEAT-002). No env vars, no migration, no schema change in this FEAT. Verification: prisma generate + backend typecheck + backend build + vitest all pass; 49 backend tests green (baseline 19 preserved)."
+}

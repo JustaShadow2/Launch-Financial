@@ -1,0 +1,11 @@
+{
+  "verdict": "APPROVED",
+  "summary": "Additive migration, reused H5 concurrency guard, intact trade contracts, all five order types tested, and all five verification commands pass.",
+  "findings": [
+    {
+      "severity": "low",
+      "file": "backend/src/services/orders.ts",
+      "detail": "fillOrder records Order.filledPrice as the evaluateTrigger limit price for LIMIT/STOP_LIMIT, while executeBuy/executeSell move cash at the live quote price, so the recorded price and Transaction.amount can diverge. Documented simulation simplification, not a cash-integrity bug; optionally note it in the README OMS caveats or reconcile the stored price with the executed price."
+    }
+  ]
+}
