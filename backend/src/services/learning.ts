@@ -231,6 +231,33 @@ export async function getStats(userId: string): Promise<LearnStats> {
   };
 }
 
+/**
+ * Zeroed stats with the real skill groups at 0% — same shape as getStats, used
+ * by the /stats route to degrade a read-only dashboard widget to defaults
+ * instead of 500-ing on a transient DB failure.
+ */
+export function defaultStats(): LearnStats {
+  return {
+    xp: 0,
+    currentStreak: 0,
+    longestStreak: 0,
+    completedLessons: 0,
+    totalLessons: TOTAL_LESSONS,
+    dailyGoalMet: false,
+    lastLessonDay: null,
+    streakFreezes: 0,
+    freezeUsedDay: null,
+    overdueItems: 0,
+    skills: SKILL_GROUPS.map((g) => ({
+      key: g.key,
+      label: g.label,
+      icon: g.icon,
+      percent: 0,
+    })),
+    level: levelForXp(0),
+  };
+}
+
 const DAILY_CHALLENGE_XP = 25;
 
 /**

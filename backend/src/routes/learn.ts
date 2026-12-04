@@ -1,10 +1,12 @@
 import { Router } from "express";
 import { z } from "zod";
 import { asyncHandler, requireAuth, AuthedRequest } from "../middleware/authMiddleware";
+import { logger } from "../lib/logger";
 import {
   completeLesson,
   completeReview,
   completeDailyChallenge,
+  defaultStats,
   getCourses,
   getDailyChallenge,
   getDailyLesson,
@@ -34,7 +36,15 @@ learnRouter.get(
 learnRouter.get(
   "/stats",
   asyncHandler(async (req: AuthedRequest, res) => {
-    res.json(await getStats(req.userId!));
+    try {
+      res.json(await getStats(req.userId!));
+    } catch (e) {
+      if (e instanceof LearnError) return res.status(e.status).json({ error: e.message });
+      // Read-only dashboard widget: degrade a transient DB failure to zeroed
+      // stats (same shape) rather than 500 the dashboard.
+      logger.error("learn/stats: degrading to default stats", { err: e, userId: req.userId });
+      res.json(defaultStats());
+    }
   })
 );
 
@@ -42,8 +52,16 @@ learnRouter.get(
 learnRouter.get(
   "/daily",
   asyncHandler(async (req: AuthedRequest, res) => {
-    const lesson = await getDailyLesson(req.userId!);
-    res.json({ lesson });
+    try {
+      const lesson = await getDailyLesson(req.userId!);
+      res.json({ lesson });
+    } catch (e) {
+      if (e instanceof LearnError) return res.status(e.status).json({ error: e.message });
+      // Read-only dashboard widget: degrade a transient DB failure to "no
+      // daily lesson" (same shape) rather than 500 the dashboard.
+      logger.error("learn/daily: degrading to no daily lesson", { err: e, userId: req.userId });
+      res.json({ lesson: null });
+    }
   })
 );
 

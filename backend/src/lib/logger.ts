@@ -19,9 +19,25 @@ function threshold(): number {
   return RANK[lvl];
 }
 
+// JSON.stringify only serializes own-enumerable properties, but an Error's
+// name/message/stack are non-enumerable — so a bare `JSON.stringify(error)`
+// collapses to `{}`. This replacer unwraps any Error value (including nested
+// ones) into a loggable object carrying its name/message/stack plus any
+// status/code attached to it (read defensively; either may be undefined).
+function errorReplacer(_key: string, value: unknown): unknown {
+  if (value instanceof Error) {
+    const e = value as Error & { status?: unknown; code?: unknown };
+    return { name: e.name, message: e.message, stack: e.stack, status: e.status, code: e.code };
+  }
+  return value;
+}
+
 function emit(level: Level, msg: string, fields?: Record<string, unknown>): void {
   if (RANK[level] < threshold()) return;
-  const line = JSON.stringify({ level, time: new Date().toISOString(), msg, ...fields });
+  const line = JSON.stringify(
+    { level, time: new Date().toISOString(), msg, ...fields },
+    errorReplacer
+  );
   if (level === "error") process.stderr.write(line + "\n");
   else process.stdout.write(line + "\n");
 }

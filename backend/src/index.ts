@@ -137,7 +137,7 @@ app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
   const e = err as Error & { status?: number };
   const status = e.status || 500;
   if (status >= 500) {
-    logger.error("unhandled error", { err: e, status });
+    logger.error("unhandled error", { err: e, status, message: e.message });
     return res.status(status).json({ error: "Internal server error" });
   }
   res.status(status).json({ error: e.message || "Request failed" });

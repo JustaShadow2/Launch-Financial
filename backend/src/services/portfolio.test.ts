@@ -52,6 +52,8 @@ vi.mock("./symbols", () => ({
   fallbackMeta: (s: string) => ({ symbol: s, name: s, type: "STOCK" }),
 }));
 
+import { prisma } from "../lib/prisma";
+import { getSymbolMeta } from "./symbols";
 import { getAccountSummary, getNetWorth, getNetWorthHistory } from "./portfolio";
 
 function quote(symbol: string, price: number, change = 0, changePercent = 0) {
@@ -105,6 +107,34 @@ describe("getAccountSummary", () => {
     expect(s.investmentsValue).toBe(100); // 25 * 4 fallback
     expect(s.totalUnrealizedPL).toBe(0);
   });
+
+  it("degrades to fallback meta + cost basis when the symbol-meta read rejects", async () => {
+    db.accounts = [
+      {
+        id: "acc1",
+        userId: "u1",
+        name: "Personal",
+        type: "PERSONAL",
+        cashBalance: 0,
+        holdings: [{ symbol: "AAPL", quantity: 4, avgCost: 25 }],
+      },
+    ];
+    // Transient Prisma/Neon rejection reading symbol metadata (Candidate A).
+    (getSymbolMeta as unknown as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
+      new Error("Neon connection dropped")
+    );
+    getQuote.mockResolvedValue(quote("AAPL", 999)); // would never be reached
+
+    const s = await getAccountSummary("acc1", "u1");
+    expect(s.investmentsValue).toBe(100); // 25 * 4 cost-basis fallback, no 500
+    expect(s.positions[0].name).toBe("AAPL"); // fallbackMeta
+    expect(s.positions[0].type).toBe("STOCK");
+  });
+
+  it("still throws 404 when the account is not found", async () => {
+    db.accounts = [];
+    await expect(getAccountSummary("missing", "u1")).rejects.toMatchObject({ status: 404 });
+  });
 });
 
 describe("getNetWorth", () => {
@@ -122,6 +152,14 @@ describe("getNetWorth", () => {
     expect(nw.investments).toBe(500); // 2*50 + 1*400
     expect(nw.total).toBe(1000);
   });
+
+  it("degrades to a zeroed net worth when the account read rejects", async () => {
+    (prisma.account.findMany as unknown as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
+      new Error("Neon connection dropped")
+    );
+    const nw = await getNetWorth("u1");
+    expect(nw).toEqual({ cash: 0, investments: 0, total: 0 });
+  });
 });
 
 describe("getNetWorthHistory", () => {
@@ -129,6 +167,13 @@ describe("getNetWorthHistory", () => {
 
   it("returns empty when there are no accounts", async () => {
     db.accounts = [];
+    expect(await getNetWorthHistory("u1", 7)).toEqual([]);
+  });
+
+  it("degrades to an empty history when the ledger read rejects", async () => {
+    (prisma.account.findMany as unknown as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
+      new Error("Neon connection dropped")
+    );
     expect(await getNetWorthHistory("u1", 7)).toEqual([]);
   });
 

@@ -1,3 +1,4 @@
+import { logger } from "../lib/logger";
 import { prisma } from "../lib/prisma";
 import { getQuote } from "./marketData";
 import { fallbackMeta, getSymbolMeta } from "./symbols";
@@ -53,18 +54,30 @@ export async function getAccountSummary(accountId: string, userId: string): Prom
       let currentPrice = h.avgCost;
       let change = 0;
       let changePercent = 0;
-      const meta = (await getSymbolMeta(h.symbol)) ?? fallbackMeta(h.symbol);
-      let name: string = meta.name;
-      let type: string = meta.type;
+      // Start from the static fallback so a DB hiccup reading symbol metadata
+      // degrades to fallback/cost-basis rendering instead of 500-ing the
+      // dashboard. The getSymbolMeta read is a Prisma call and must stay inside
+      // the guard with getQuote.
+      const fallback = fallbackMeta(h.symbol);
+      let name: string = fallback.name;
+      let type: string = fallback.type;
       try {
+        const meta = (await getSymbolMeta(h.symbol)) ?? fallback;
+        name = meta.name;
+        type = meta.type;
         const quote = await getQuote(h.symbol);
         currentPrice = quote.price;
         change = quote.change;
         changePercent = quote.changePercent;
         name = quote.name;
         type = quote.type;
-      } catch {
-        // Keep cost-basis fallback values.
+      } catch (err) {
+        // Keep cost-basis / fallback-meta values. Log so the (now-fixed) logger
+        // still surfaces an unexpected DB/provider error without 500-ing.
+        logger.warn("getAccountSummary: quote/meta unavailable, using fallback", {
+          symbol: h.symbol,
+          err,
+        });
       }
 
       const marketValue = round(currentPrice * h.quantity);
@@ -112,10 +125,18 @@ export async function getAccountSummary(accountId: string, userId: string): Prom
 }
 
 export async function getNetWorth(userId: string) {
-  const accounts = await prisma.account.findMany({
-    where: { userId },
-    include: { holdings: true },
-  });
+  let accounts;
+  try {
+    accounts = await prisma.account.findMany({
+      where: { userId },
+      include: { holdings: true },
+    });
+  } catch (err) {
+    // Read-only display endpoint hit on Dashboard mount: a transient DB gap
+    // should degrade to a zeroed net worth rather than 500 the dashboard.
+    logger.error("getNetWorth: account read failed, returning zeroed net worth", { err });
+    return { cash: 0, investments: 0, total: 0 };
+  }
 
   let cash = 0;
   let investments = 0;
@@ -163,17 +184,25 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * history is available for a symbol, its current price is used as a flat line.
  */
 export async function getNetWorthHistory(userId: string, days: number): Promise<NetWorthPoint[]> {
-  const accounts = await prisma.account.findMany({
-    where: { userId },
-    select: { id: true },
-  });
-  const accountIds = accounts.map((a) => a.id);
-  if (accountIds.length === 0) return [];
+  let txns;
+  try {
+    const accounts = await prisma.account.findMany({
+      where: { userId },
+      select: { id: true },
+    });
+    const accountIds = accounts.map((a) => a.id);
+    if (accountIds.length === 0) return [];
 
-  const txns = await prisma.transaction.findMany({
-    where: { accountId: { in: accountIds } },
-    orderBy: { createdAt: "asc" },
-  });
+    txns = await prisma.transaction.findMany({
+      where: { accountId: { in: accountIds } },
+      orderBy: { createdAt: "asc" },
+    });
+  } catch (err) {
+    // Read-only display endpoint hit on Dashboard mount: a transient DB gap
+    // should degrade to an empty history rather than 500 the dashboard.
+    logger.error("getNetWorthHistory: ledger read failed, returning empty history", { err });
+    return [];
+  }
   if (txns.length === 0) return [];
 
   const { getHistory } = await import("./marketData");
